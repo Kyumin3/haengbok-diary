@@ -1,0 +1,33 @@
+:root {
+  /* 기획서 6장 디자인 토큰 */
+  --mint-100: #C4F2F2;   /* 메인: 헤더, 행복이 원형 배경, 선택된 칩 */
+  --mint-50: #EEFBFB;    /* 앱 배경 */
+  --mint-300: #8FDCDC;   /* 테두리, 히트맵 중간값 */
+  --teal-600: #1F8A8A;   /* 주 버튼, 활성 탭, 성공 */
+  --ink-900: #17383A;    /* 본문 */
+  --ink-700: #3E6566;    /* 헤더 보조 글자 (시안) */
+  --ink-500: #5D7B7C;    /* 보조 글자 */
+  --coral-500: #F2766B;  /* 식분, 경고 */
+  --coral-700: #B5463C;  /* 식분 글자 */
+  --coral-100: #FDE9E6;
+  --coral-200: #F3C3BE;
+  --white: #FFFFFF;
+
+  --line: #C9E3E3;       /* 칩 테두리 */
+  --line-soft: #DDF3F3;  /* 구분선, 탭바 테두리 */
+  --line-faint: #EAF6F6;
+  --muted-bg: #F6FDFD;   /* 식사·산책 카드 */
+  --empty: #EEF5F5;      /* 히트맵 기록 없음 */
+  --switch-off: #D4E6E6;
+
+  --r-card: 20px;
+  --r-chip: 999px;
+  --shadow-card: 0 1px 3px rgba(23, 56, 58, 0.06);
+  --shadow-btn: 0 6px 16px rgba(31, 138, 138, 0.28);
+
+  --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+
+  --tabbar-h: 64px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}

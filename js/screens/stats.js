@@ -1,0 +1,137 @@
+// S05 통계: 엑셀 요약대시보드 + 시간대분석 대체
+import { todayKey, addDays, dayKey } from '../model.js';
+import { list, listAll } from '../db.js';
+import { computeMetrics, pct, round } from '../metrics.js';
+import { FACE } from './home.js';
+
+const PERIODS = [['7', '7일'], ['14', '14일'], ['28', '28일'], ['all', '전체']];
+const mem = { period: 'all', hour: null };
+
+function heatColor(h) {
+  if (!h.poops) return 'var(--empty)';
+  if (!h.eaten) return 'var(--mint-300)';
+  // 식분 비율이 높을수록 진한 코랄
+  const r = h.eaten / h.poops;
+  return `color-mix(in srgb, var(--coral-500) ${Math.round(45 + r * 55)}%, white)`;
+}
+
+function insight(m, days) {
+  if (m.known < 3) return { t: '기록이 쌓이면 위험한 상황을 알려 드려요.', s: '식분 여부가 들어간 기록이 3건 이상 필요해요.' };
+  const groups = [
+    ['보호자 없을 때', m.byGuardian['없음']], ['엄마만 있을 때', m.byGuardian['엄마']], ['아빠만 있을 때', m.byGuardian['아빠']],
+    ['둘 다 있을 때', m.byGuardian['둘 다']], ['아이컨택했을 때', m.eyeOn],
+  ].filter(([, g]) => g.n >= 2);
+  const worst = groups.sort((a, b) => b[1].rate - a[1].rate)[0];
+  const best = groups.sort((a, b) => a[1].rate - b[1].rate)[0];
+  let t;
+  if (worst && worst[1].rate > 0) t = `${worst[0]} 식분 위험이 가장 높아요 (${pct(worst[1].rate)}).`;
+  else t = '이 기간에는 식분이 없었어요. 잘하고 있어요!';
+  if (best && worst && best !== worst && best[1].rate < worst[1].rate) t += ` ${best[0]}는 ${pct(best[1].rate)}예요.`;
+  const s = m.known < 30 || days < 14
+    ? `기록이 ${m.known}건뿐이라 2~4주 더 쌓아서 판단해요.`
+    : `${m.known}건 기준이에요.`;
+  return { t, s };
+}
+
+export async function render(view) {
+  const draw = async () => {
+    const today = todayKey();
+    const from = mem.period === 'all' ? null : addDays(today, -(Number(mem.period) - 1));
+    const to = addDays(today, 1);
+    const [poops, meals] = await Promise.all([from ? list('poops', from, to) : listAll('poops'), listAll('meals')]);
+    const mealsById = Object.fromEntries(meals.map((x) => [x.id, x]));
+    const m = computeMetrics(poops, mealsById);
+    const spanDays = poops.length ? new Set(poops.map((p) => dayKey(p.at))).size : 0;
+    const ins = insight(m, spanDays);
+
+    const bars = [
+      ['보호자 없음', m.byGuardian['없음']], ['엄마 있음', m.byGuardian['엄마']], ['아빠 있음', m.byGuardian['아빠']],
+      ['둘 다 있음', m.byGuardian['둘 다']], ['아이컨택 O', m.eyeOn], ['아이컨택 X', m.eyeOff],
+    ].filter(([, g]) => g.n > 0);
+
+    const heatRow = (start) => m.hours.slice(start, start + 12).map((h) =>
+      `<button type="button" data-hour="${h.h}" class="${mem.hour === h.h ? 'sel' : ''}" style="background:${heatColor(h)}" aria-label="${h.h}시 응가 ${h.poops}회 식분 ${h.eaten}회"></button>`).join('');
+    const hourInfo = mem.hour === null
+      ? '칸을 누르면 그 시간의 횟수가 보여요'
+      : (() => { const h = m.hours[mem.hour]; return `<b>${String(h.h).padStart(2, '0')}시</b> · 응가 ${h.poops}회 · 식분 ${h.eaten}회${h.poops ? ` (${pct(h.eaten / h.poops)})` : ''}`; })();
+
+    view.innerHTML = `
+      <div class="page-head">
+        <h1 class="page-title">통계</h1>
+        <div class="period" role="group" aria-label="기간">
+          ${PERIODS.map(([k, l]) => `<button type="button" class="${mem.period === k ? 'on' : ''}" data-period="${k}" aria-pressed="${mem.period === k}">${l}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="stats-body">
+        ${!poops.length ? `<div class="empty card"><img src="${FACE}" alt="">이 기간에는 응가 기록이 없어요</div>` : `
+        <div class="tiles2">
+          <div class="stile"><div class="k">식분율</div><div class="v c num">${pct(m.eatRate)}</div><div class="n">${m.known}회 중 ${m.eaten}회</div></div>
+          <div class="stile"><div class="k">호출 성공률</div><div class="v g num">${pct(m.callRate)}</div><div class="n">${m.callTries}회 중 ${m.callOk}회</div></div>
+          <div class="stile"><div class="k">평균 식사→응가</div><div class="v num">${round(m.gapAvg)}<small>분</small></div><div class="n">${m.gapN ? `${round(m.gapMin)}분 ~ ${round(m.gapMax)}분` : '식사 연결 없음'}</div></div>
+          <div class="stile"><div class="k">변 접근까지</div><div class="v num">${round(m.eatenApproachAvg ?? m.approachAvg)}<small>초</small></div><div class="n">${m.eatenApproachN ? `식분 ${m.eatenApproachN}회 평균` : '기록 없음'}</div></div>
+        </div>
+
+        <section class="box">
+          <h2 class="section-title">시간대별 식분</h2>
+          <div class="heat">${heatRow(0)}</div>
+          <div class="heat-axis"><span>0시</span><span>3시</span><span>6시</span><span>9시</span></div>
+          <div class="heat" style="margin-top:6px">${heatRow(12)}</div>
+          <div class="heat-axis"><span>12시</span><span>15시</span><span>18시</span><span>21시</span></div>
+          <div class="legend">
+            <span><i style="background:var(--coral-500)"></i>식분</span>
+            <span><i style="background:var(--mint-300)"></i>응가만</span>
+            <span><i style="background:var(--empty);border:1px solid #DDEBEB"></i>기록 없음</span>
+          </div>
+          <div class="heat-info">${hourInfo}</div>
+        </section>
+
+        <section class="box">
+          <h2 class="section-title">상황별 식분율</h2>
+          <div class="bars">
+            ${bars.length ? bars.map(([label, g]) => `
+              <div class="bar-row">
+                <div class="bl">${label}</div>
+                <div class="bt"><div class="bf" style="width:${Math.round((g.rate || 0) * 100)}%;${g.rate ? '' : 'min-width:0'}"></div></div>
+                <div class="bv"><b>${pct(g.rate)}</b> ${g.eaten}/${g.n}</div>
+              </div>`).join('') : '<div class="muted" style="font-size:13px">사람 존재를 기록하면 비교할 수 있어요</div>'}
+          </div>
+        </section>
+
+        <div class="insight">
+          <img src="${FACE}" alt="">
+          <div><b>${ins.t}</b><br><span>${ins.s}</span></div>
+        </div>
+
+        <details class="box">
+          <summary>엑셀 대시보드 지표 10개</summary>
+          <table class="metric-table">
+            <tr><td>총 배변 횟수</td><td>${m.total}회${m.pending ? ` <span class="muted" style="font-weight:400">(미완성 ${m.pending})</span>` : ''}</td></tr>
+            <tr><td>식분 횟수</td><td>${m.eaten}회</td></tr>
+            <tr><td>식분율</td><td>${pct(m.eatRate)}</td></tr>
+            <tr><td>호출 시도 횟수</td><td>${m.callTries}회</td></tr>
+            <tr><td>호출 성공 횟수</td><td>${m.callOk}회</td></tr>
+            <tr><td>호출 성공률</td><td>${pct(m.callRate)}</td></tr>
+            <tr><td>평균 식사→배변</td><td>${m.gapAvg === null ? '–' : `${m.gapAvg.toFixed(1)}분`}</td></tr>
+            <tr><td>평균 변 접근시간</td><td>${m.approachAvg === null ? '–' : `${m.approachAvg.toFixed(1)}초`}</td></tr>
+            <tr><td>사람 없을 때 식분율</td><td>${pct(m.byGuardian['없음'].rate)}</td></tr>
+            <tr><td>아이컨택 O일 때 식분율</td><td>${pct(m.eyeOn.rate)}</td></tr>
+          </table>
+          <p class="set-note" style="margin:8px 0 0">식분율은 식분 여부가 기록된 응가만으로 계산해요.</p>
+        </details>`}
+
+        <p class="vet-note">이 기록은 행동 패턴 파악용이에요. 반복 구토·설사·체중 감소 같은 증상이 있으면 수의사 진료가 우선이에요.</p>
+      </div>`;
+  };
+
+  await draw();
+
+  const onClick = (e) => {
+    const p = e.target.closest('[data-period]');
+    if (p) { mem.period = p.dataset.period; return draw(); }
+    const h = e.target.closest('[data-hour]');
+    if (h) { const v = Number(h.dataset.hour); mem.hour = mem.hour === v ? null : v; return draw(); }
+  };
+  view.addEventListener('click', onClick);
+  return { onData: draw, cleanup: () => view.removeEventListener('click', onClick) };
+}

@@ -1,0 +1,61 @@
+// 엑셀 '요약대시보드'·'시간대분석' 시트를 대신하는 계산. DB를 모르는 순수 함수다.
+import { gapMin, hourOf, CALL_SUCCESS } from './model.js';
+
+const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const rate = (n, d) => (d ? n / d : null);
+
+/**
+ * @param poops 배변 기록 (삭제 제외)
+ * @param mealsById { id: meal }
+ */
+export function computeMetrics(poops, mealsById) {
+  // 식분 여부를 모르는 기록(미완성 등)은 비율 계산에서 뺀다
+  const known = poops.filter((p) => p.eaten === true || p.eaten === false);
+  const eaten = known.filter((p) => p.eaten);
+  const calls = poops.filter((p) => p.called === true);
+  const callOk = calls.filter((p) => CALL_SUCCESS.includes(p.callResult));
+  const gaps = poops
+    .map((p) => gapMin(p.at, mealsById[p.mealId]?.at))
+    .filter((g) => g !== null);
+  const approach = poops.map((p) => p.approachSec).filter((x) => typeof x === 'number');
+  const eatenApproach = eaten.map((p) => p.approachSec).filter((x) => typeof x === 'number');
+
+  const group = (pred) => {
+    const g = known.filter(pred);
+    const e = g.filter((p) => p.eaten).length;
+    return { n: g.length, eaten: e, rate: rate(e, g.length) };
+  };
+
+  const hours = Array.from({ length: 24 }, (_, h) => ({ h, poops: 0, eaten: 0 }));
+  for (const p of poops) {
+    const hr = hours[hourOf(p.at)];
+    hr.poops++;
+    if (p.eaten) hr.eaten++;
+  }
+
+  return {
+    total: poops.length,
+    pending: poops.filter((p) => p.status !== '완료').length,
+    known: known.length,
+    eaten: eaten.length,
+    eatRate: rate(eaten.length, known.length),
+    callTries: calls.length,
+    callOk: callOk.length,
+    callRate: rate(callOk.length, calls.length),
+    gapAvg: avg(gaps), gapMin: gaps.length ? Math.min(...gaps) : null, gapMax: gaps.length ? Math.max(...gaps) : null, gapN: gaps.length,
+    approachAvg: avg(approach), eatenApproachAvg: avg(eatenApproach), eatenApproachN: eatenApproach.length,
+    byGuardian: {
+      '없음': group((p) => p.guardian === '없음'),
+      '엄마': group((p) => p.guardian === '엄마'),
+      '아빠': group((p) => p.guardian === '아빠'),
+      '둘 다': group((p) => p.guardian === '둘 다'),
+    },
+    present: group((p) => p.guardian && p.guardian !== '없음'),
+    eyeOn: group((p) => p.eyeContact === true),
+    eyeOff: group((p) => p.eyeContact === false && p.guardian && p.guardian !== '없음'),
+    hours,
+  };
+}
+
+export const pct = (r) => (r === null || r === undefined ? '–' : `${Math.round(r * 100)}%`);
+export const round = (x) => (x === null || x === undefined ? '–' : String(Math.round(x)));

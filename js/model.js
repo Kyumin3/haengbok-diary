@@ -1,0 +1,91 @@
+// 선택지(엑셀에서 쓰던 값 그대로 저장한다)와 날짜·계산 도우미
+
+export const GUARDIANS = ['없음', '엄마', '아빠', '둘 다'];
+export const CALL_RESULTS = ['즉시 반응', '늦게 반응', '무반응', '해당없음'];
+export const CALL_LABEL = { '해당없음': '호출 안 함' };
+export const CALL_SUCCESS = ['즉시 반응', '늦게 반응']; // 엑셀 대시보드 B6 기준
+export const STOOLS = ['정상', '약간 무름', '설사', '단단함'];
+export const STOOL_SHORT = { '약간 무름': '무름', '단단함': '단단' };
+export const AMOUNTS = ['소', '중', '대'];
+export const EATEN_AMOUNTS = ['한입/소량', '절반', '거의 전부', '전부'];
+export const PRE_STATES = ['수면 중 기상', '깬 채 혼자', '식사 직후', '산책 직후'];
+export const DEFAULT_SIGNALS = ['패드 냄새 맡기', '패드 위 안절부절', '빙글빙글', '놀이 중단'];
+export const ROLES = ['엄마', '아빠'];
+export const WALK_KINDS = ['산책', '놀이'];
+
+/** 모든 시각은 시간대 없는 현지 시각 문자열 'YYYY-MM-DDTHH:mm:ss'로 저장한다 (정렬·인덱스 가능). */
+const pad = (n) => String(n).padStart(2, '0');
+
+export function toLocalISO(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+export const nowISO = () => toLocalISO(new Date());
+export const parseAt = (at) => new Date(at.length === 16 ? at + ':00' : at);
+export const dayKey = (at) => at.slice(0, 10);
+export const todayKey = () => dayKey(nowISO());
+export const hourOf = (at) => Number(at.slice(11, 13));
+export const hhmm = (at) => at.slice(11, 16);
+export const hhmmss = (at) => at.slice(11, 19);
+
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+export function weekday(key) { return WEEK[new Date(key + 'T00:00:00').getDay()]; }
+export function fmtDayLong(key) {
+  const d = new Date(key + 'T00:00:00');
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})`;
+}
+export function fmtMD(at) { return `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))}`; }
+export function addDays(key, n) {
+  const d = new Date(key + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return toLocalISO(d).slice(0, 10);
+}
+
+/** 두 시각 사이 분. */
+export function minutesBetween(fromAt, toAt) {
+  return (parseAt(toAt) - parseAt(fromAt)) / 60000;
+}
+
+/**
+ * 식사→배변 간격(분). 엑셀 E열 = MOD(배변-식사, 1)*1440.
+ * 날짜까지 알고 있으므로 실제 차이를 쓰고, 24시간이 넘으면 연결이 끊긴 것으로 보고 null.
+ */
+export function gapMin(poopAt, mealAt) {
+  if (!poopAt || !mealAt) return null;
+  const m = minutesBetween(mealAt, poopAt);
+  if (m < 0 || m >= 1440) return null;
+  return m;
+}
+
+export function fmtDuration(min) {
+  min = Math.max(0, Math.floor(min));
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h === 0) return `${m}분`;
+  return m ? `${h}시간 ${m}분` : `${h}시간`;
+}
+
+export function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function newPoop(at = nowISO()) {
+  return {
+    id: uuid(), at, mealId: undefined, walkId: undefined,
+    preState: null, stool: null, amount: null, guardian: null, eyeContact: null,
+    firstAction: '', approachSec: null, eaten: null, eatenAmount: null,
+    called: null, callSec: null, callResult: null, rewarded: null, recovered: null,
+    signals: [], note: '', recordedBy: null, status: '임시',
+  };
+}
+
+/** 사람 존재 문구: '아빠 있음', '보호자 없음', '아빠 아이컨택' */
+export function guardianPhrase(p) {
+  if (!p.guardian) return null;
+  if (p.guardian === '없음') return '보호자 없음';
+  return `${p.guardian === '둘 다' ? '엄마·아빠' : p.guardian} ${p.eyeContact ? '아이컨택' : '있음'}`;
+}
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

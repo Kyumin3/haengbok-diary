@@ -1,0 +1,7 @@
+.idea/
+*.iml
+# 기록 데이터는 올리지 않는다
+seed/
+*.json
+!manifest.webmanifest
+__pycache__/
