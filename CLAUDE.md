@@ -5,6 +5,7 @@
 
 ## 절대 조건
 - **비용 0원.** Firebase는 무료 Spark 플랜만 쓴다. Blaze 업그레이드나 Cloud Functions·Storage처럼 유료 플랜이 필요한 기능은 쓰지 않는다. 사진도 Firestore 문서에 넣는다(`photos/{id}`).
+- **예외: 급여 푸시 알림만** Cloudflare Workers 무료 플랜(`push-worker/`)을 쓴다. 정해진 시각에 푸시를 보내려면 서버가 필요하기 때문이다. 유료 기능(Workers Paid 등)은 쓰지 않는다. VAPID 비밀키·허용 이메일은 Worker secret에만 두고, 저장소에는 공개키와 주소(`js/push-config.js`)만 올린다. npm(wrangler)은 Worker 배포에만 쓰고 앱에는 쓰지 않는다.
 - **빌드 없음.** 번들러·npm·TypeScript 없이 브라우저가 바로 읽는 ES 모듈만 쓴다. 외부 라이브러리는 `vendor/`에 파일로 두거나(Dexie) CDN에서 버전을 고정해 받는다(Firebase SDK 10.14.1, Pretendard).
 - **개인 정보는 저장소에 올리지 않는다.** `firestore.rules`(실제 이메일)는 .gitignore로 빼고 `firestore.rules.example`만 올린다. 기록 데이터(`seed/`, `*.json`)도 올리지 않는다. `js/firebase-config.js`의 값은 공개해도 되는 값이라 올린다.
 
@@ -15,6 +16,7 @@
 - 선택지·문구 상수는 `js/model.js`(예: `GUARDIANS`, `DISTANCES`)에 모은다. 계산은 DB를 모르는 순수 함수로 `js/metrics.js`에 둔다.
 - 저장은 `js/db.js`(Dexie)만 거친다. 화면은 이 폰의 IndexedDB만 읽고 쓰며, 저장 함수가 `updatedAt`을 찍고 `outbox`에 넣는다. 삭제는 `softDelete`(tombstone)로 한다.
 - `js/sync.js`가 뒤에서 outbox를 올리고 `serverAt` 이후 바뀐 문서만 받는다. 충돌은 `updatedAt`이 늦은 쪽이 남는다. 기록은 필드 단위로 거르지 않고 통째로 오가므로, 기록에 새 필드를 넣어도 동기화 코드는 고칠 필요가 없다.
+- 급여 알림: `js/push.js`가 `data-changed` 때 오늘 식사로 `nextFeeding()`(`model.js`)을 계산해 Worker `/schedule`에 보낸다. Worker는 그 시각에 Durable Object alarm으로 푸시를 보낸다. 다시 알림(`SNOOZE_MIN`)을 바꾸면 `sw.js`의 같은 상수도 바꾼다. `push-worker/worker.js`를 고치면 `npx wrangler deploy`로 따로 배포한다.
 - 두 폰이 공유할 설정은 `SHARED_SETTINGS`에 넣는다(`shared/settings` 문서). 역할·마지막 백업처럼 폰마다 다른 값은 넣지 않는다.
 
 ## 기능을 바꿀 때 체크리스트

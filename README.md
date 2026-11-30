@@ -41,6 +41,33 @@ python -m http.server 8765
 - 설정 → 사진 저장 공간: 서버 사용량(사진 합계는 집계 쿼리, 기록은 어림값)을 1GB 기준으로 보여 준다. **90% 이상이면 홈에 경고**가 뜨고, 100%면 새 사진 추가를 막는다.
 - 설정 → '이 날짜 전에 기록한 사진 지우기': 고른 날짜 전날까지의 사진(원본·썸네일)을 두 폰과 서버에서 모두 지운다. 기록은 남는다.
 
+## 급여 알림 (Cloudflare Workers 무료 플랜)
+
+그날 처음 기록한 밥을 아침으로 보고(아침은 알리지 않음), 직전 밥 기록 + 5시간에 2차·3차·4차 급여를 두 폰에 푸시로 알린다. 알림에서 10분·30분 뒤 다시 알림을 고를 수 있다(안드로이드는 알림창 버튼, 아이폰은 알림을 누르면 뜨는 화면). Firebase 무료 플랜으로는 정해진 시각에 푸시를 보낼 수 없어서 알림 서버만 Cloudflare Workers 무료 플랜(`push-worker/`)을 쓴다.
+
+처음 한 번만 (개발 PC, Node.js 필요)
+1. https://dash.cloudflare.com 에서 무료 계정을 만든다.
+2. 알림 키를 만든다: `npx web-push generate-vapid-keys` → Public Key·Private Key를 적어 둔다.
+3. `push-worker` 폴더에서:
+   ```
+   npx wrangler login
+   npx wrangler secret put VAPID_PUBLIC_KEY      # 2번 Public Key
+   npx wrangler secret put VAPID_PRIVATE_KEY     # 2번 Private Key
+   npx wrangler secret put VAPID_SUBJECT         # mailto:내이메일
+   npx wrangler secret put ALLOWED_EMAILS        # 엄마,아빠 로그인 이메일 (쉼표로 구분)
+   npx wrangler deploy
+   ```
+   마지막 줄에 나오는 `https://haengbok-push.<계정>.workers.dev` 주소를 적어 둔다.
+4. `js/push-config.js`에 주소와 Public Key를 넣고, `sw.js`의 `VERSION`을 올려 배포한다.
+5. 각 폰에서 설정 → 급여 알림 → '이 폰에서 알림 받기'를 켜고 알림을 허용한다. '테스트 알림 보내기'로 확인한다.
+   - 아이폰은 iOS 16.4 이상, 사파리에서 홈 화면에 추가한 앱에서만 켤 수 있다.
+
+동작 방식
+- 식사를 저장·수정·삭제하면(다른 폰에서 받은 변경 포함) 앱이 다음 알림 시각을 계산해 서버에 보낸다. 로그인한 폰이면 알림을 끈 폰도 보낸다.
+- 서버는 오늘 식사 중 가장 나중에 바뀐 것 기준의 일정만 남긴다. 오프라인이던 폰은 인터넷이 되면 다시 보낸다.
+- 다시 알림은 두 폰 공통이다. 한쪽에서 10분 뒤를 누르면 알림 켠 폰 모두에 10분 뒤 다시 온다.
+- 무료 한도(Workers 하루 10만 요청)에 비해 하루 수십 건이라 넉넉하다.
+
 ## 백업·병합
 
 설정 → 백업 파일 내보내기 → `haengbok-backup-YYYYMMDD.json`. 다른 폰에서 '가져오기·합치기'로 넣으면 같은 기록은 더 나중에 고친 쪽이 남고, 삭제도 반영된다.
@@ -59,4 +86,6 @@ python tools/excel-to-seed.py "<엑셀 경로>" haengbok-backup-from-excel.json
 - `js/model.js` 선택지, 날짜, 식사→배변 간격 계산
 - `js/metrics.js` 엑셀 요약대시보드·시간대분석 지표
 - `js/backup.js` JSON 내보내기·가져오기·병합
+- `js/push.js` 급여 알림 켜기·끄기, 다음 알림 시각을 서버에 알림 (`js/push-config.js` 서버 주소·공개키)
+- `push-worker/` 급여 알림 서버 (Cloudflare Worker + Durable Object, Web Push 발송)
 - `js/screens/` S01 홈, S02 빠른 기록, S03 상세, S04 기록, S05 통계, S06 설정, S07 식사·산책

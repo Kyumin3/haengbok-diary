@@ -67,6 +67,25 @@ export function gapMin(poopAt, mealAt) {
   return m;
 }
 
+/* ---------- 급여 알림 ----------
+ * 그날 처음 기록한 식사를 아침으로 본다. 아침은 기상 시간이 달라 알리지 않고,
+ * 직전 식사 + 5시간에 다음 급여(2차~4차)를 알린다. 4차를 먹은 뒤로는 알리지 않는다.
+ */
+export const FEED_GAP_MIN = 300;
+export const FEED_MAX = 4;
+export const SNOOZE_MIN = [10, 30]; // sw.js의 알림창 버튼과 같은 값
+
+/** todayAts: 오늘 식사 시각들, now: 지금 시각. { dueAt, label, basisAt } 또는 알릴 게 없으면 null */
+export function nextFeeding(todayAts, now = nowISO()) {
+  const ats = [...todayAts].sort();
+  const n = ats.length;
+  if (n < 1 || n >= FEED_MAX) return null;
+  const basisAt = ats[n - 1];
+  const due = new Date(parseAt(basisAt).getTime() + FEED_GAP_MIN * 60000);
+  if (due <= parseAt(now)) return null;
+  return { dueAt: toLocalISO(due), label: `${n + 1}차 급여`, basisAt };
+}
+
 export function fmtDuration(min) {
   min = Math.max(0, Math.floor(min));
   const h = Math.floor(min / 60), m = min % 60;

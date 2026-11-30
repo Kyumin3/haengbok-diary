@@ -1,0 +1,17 @@
+# 급여 알림 서버 (Cloudflare Workers 무료 플랜). 배포: push-worker 폴더에서 npx wrangler deploy
+name = "haengbok-push"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "haengbok-diary"
+ALLOWED_ORIGINS = "https://kyumin3.github.io,http://localhost:8765"
+
+[[durable_objects.bindings]]
+name = "HOUSEHOLD"
+class_name = "Household"
+
+# 무료 플랜은 SQLite 저장소 Durable Object만 쓸 수 있다
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Household"]

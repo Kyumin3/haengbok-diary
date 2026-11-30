@@ -1,6 +1,6 @@
 // 오프라인 지원: 앱 파일은 미리 캐시하고, 글꼴·Firebase SDK(CDN)는 처음 받을 때 캐시한다.
 // 앱 파일을 고치면 VERSION을 올려야 폰에 새 버전이 깔린다.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const APP_CACHE = `haengbok-app-${VERSION}`;
 const FONT_CACHE = 'haengbok-fonts';
 
@@ -8,9 +8,9 @@ const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest',
   'css/tokens.css', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/model.js', 'js/metrics.js', 'js/backup.js',
-  'js/sync.js', 'js/photo.js', 'js/firebase-config.js', 'js/dupes.js',
+  'js/sync.js', 'js/photo.js', 'js/firebase-config.js', 'js/dupes.js', 'js/push.js', 'js/push-config.js',
   'js/ui/controls.js', 'js/ui/feedback.js', 'js/ui/icons.js', 'js/ui/cards.js',
-  'js/screens/home.js', 'js/screens/quickSheet.js', 'js/screens/dupeSheet.js', 'js/screens/mealWalkSheet.js', 'js/screens/detail.js',
+  'js/screens/home.js', 'js/screens/quickSheet.js', 'js/screens/dupeSheet.js', 'js/screens/mealWalkSheet.js', 'js/screens/feedAlarmSheet.js', 'js/screens/detail.js',
   'js/screens/timeline.js', 'js/screens/stats.js', 'js/screens/settings.js',
   'vendor/dexie.mjs',
   'assets/haengbok-face.png',
@@ -56,4 +56,56 @@ self.addEventListener('fetch', (e) => {
   }
   // 앱 파일: 캐시 우선, 없으면 네트워크
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req)));
+});
+
+/* ---------- 급여 알림 (Web Push) ----------
+ * 알림 서버(push-worker)가 보낸 내용: { title, body, label, tag, deviceId, deviceKey, api }
+ * 안드로이드는 알림창에 '10분 뒤'·'30분 뒤' 버튼을 단다 (js/model.js SNOOZE_MIN과 같은 값).
+ * 아이폰은 버튼을 지원하지 않아, 알림을 누르면 앱의 급여 알림 시트에서 고른다.
+ */
+const SNOOZE_MIN = [10, 30];
+
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() || '' }; }
+  const canAct = (self.Notification && Notification.maxActions) >= SNOOZE_MIN.length && d.api;
+  e.waitUntil(self.registration.showNotification(d.title || '행복이 응가일기', {
+    body: d.body || '',
+    tag: d.tag || 'feed',
+    renotify: true,
+    requireInteraction: true,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/favicon.png',
+    actions: canAct ? SNOOZE_MIN.map((m) => ({ action: `s${m}`, title: `${m}분 뒤` })) : [],
+    data: d,
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  const n = e.notification;
+  const d = n.data || {};
+  n.close();
+
+  // 알림창 버튼: 앱을 열지 않고 서버에 다시 알림을 부탁한다
+  const m = /^s(\d+)$/.exec(e.action || '');
+  if (m && d.api) {
+    e.waitUntil(fetch(`${d.api}/snooze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ deviceId: d.deviceId, deviceKey: d.deviceKey, minutes: Number(m[1]), label: d.label }),
+    }).catch(() => {}));
+    return;
+  }
+
+  // 알림 본문: 앱을 열고 급여 알림 시트를 띄운다
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins[0]) {
+      await wins[0].focus();
+      wins[0].postMessage({ type: 'feed-alarm', label: d.label });
+      return;
+    }
+    const url = new URL(`./?feed=1&label=${encodeURIComponent(d.label || '')}#/`, self.registration.scope);
+    await self.clients.openWindow(url.href);
+  })());
 });

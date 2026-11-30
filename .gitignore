@@ -7,3 +7,7 @@ seed/
 __pycache__/
 # 실제 이메일이 들어간 보안 규칙 (예시는 firestore.rules.example)
 firestore.rules
+# 급여 알림 서버 배포 시 생기는 파일
+.wrangler/
+node_modules/
+.dev.vars

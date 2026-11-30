@@ -80,6 +80,8 @@ export async function login(email, password) {
   catch (e) { throw new Error(friendly(e)); }
 }
 export async function logout() { if (auth) await A.signOut(auth); }
+/** 알림 서버에 보낼 Firebase ID 토큰. 로그인 전이면 null */
+export async function idToken() { return auth?.currentUser ? auth.currentUser.getIdToken() : null; }
 
 /* ---------- 받기 ---------- */
 function stopListeners() { unsubs.forEach((u) => u()); unsubs = []; }

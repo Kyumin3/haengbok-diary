@@ -1,5 +1,6 @@
-// S06 설정: 이름·사진, 내 역할, 동기화(로그인), 사진 저장 공간, JSON 백업 내보내기·가져오기
-import { ROLES, esc, todayKey, addDays, fmtDayLong } from '../model.js';
+// S06 설정: 이름·사진, 내 역할, 동기화(로그인), 급여 알림, 사진 저장 공간, JSON 백업 내보내기·가져오기
+import { ROLES, esc, todayKey, addDays, fmtDayLong, toLocalISO, dayKey, hhmm } from '../model.js';
+import { pushConfigured, pushEnv, enablePush, disablePush, pushStatus, testPush } from '../push.js';
 import { getSettings, setSetting, listAll, notifyChange, usageOf, poopsWithPhotoBefore, deletePhotosBefore, QUOTA_BYTES, WARN_RATIO } from '../db.js';
 import { exportBackup, importFile } from '../backup.js';
 import { status as sync, login, logout, flush, refreshUsage } from '../sync.js';
@@ -58,6 +59,45 @@ function syncSection() {
       <button type="button" class="btn-secondary" style="height:44px" data-act="sync-now">지금 동기화</button>
       <button type="button" class="btn-secondary" style="height:44px" data-act="logout">로그아웃</button>
     </div>`;
+}
+
+const FEED_HOW = '그날 처음 기록한 밥을 아침으로 보고, 아침은 알리지 않아요. 직전 밥을 기록한 시각에서 5시간 뒤에 2차·3차·4차 급여를 알려요. 알림이 오면 10분·30분 뒤 다시 알림을 고를 수 있어요.';
+
+function feedSection(s) {
+  const env = pushEnv();
+  let body;
+  if (!pushConfigured()) body = '<p class="set-note">알림 서버가 아직 설정되지 않았어요. README의 \'급여 알림\' 순서대로 설정하면 켤 수 있어요.</p>';
+  else if (!sync.user) body = '<p class="set-note">위의 두 폰 동기화에 로그인하면 켤 수 있어요.</p>';
+  else if (env.ios && !env.standalone) body = '<p class="set-note">아이폰은 사파리에서 공유 → 홈 화면에 추가한 앱으로 열어야 알림을 켤 수 있어요 (iOS 16.4 이상).</p>';
+  else if (!env.supported) body = '<p class="set-note">이 브라우저는 알림을 지원하지 않아요.</p>';
+  else {
+    const on = !!s.pushOn && env.permission === 'granted';
+    body = `
+      <div class="list-row"><span>이 폰에서 알림 받기</span>
+        <button type="button" class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="이 폰에서 알림 받기" data-act="push-toggle"></button>
+      </div>
+      ${env.permission === 'denied' ? '<p class="set-note warn-text">알림이 차단돼 있어요. 폰 설정에서 이 앱의 알림을 허용해 주세요.</p>' : ''}
+      <p class="set-note" data-feed-next>${on ? '다음 알림 확인 중…' : ''}</p>
+      ${on ? '<button type="button" class="btn-secondary" style="height:44px" data-act="push-test">테스트 알림 보내기</button>' : ''}`;
+  }
+  return `${body}<p class="set-note">${FEED_HOW}</p>`;
+}
+
+/** 서버에 잡힌 다음 알림을 한 줄로 채운다 */
+async function fillFeedNext(view) {
+  const el = view.querySelector('[data-feed-next]');
+  if (!el || !el.textContent) return;
+  try {
+    const st = await pushStatus();
+    if (!el.isConnected) return;
+    if (!st.subscribed) { el.innerHTML = '<span class="warn-text">서버에 이 폰이 등록돼 있지 않아요. 스위치를 껐다 켜 주세요.</span>'; return; }
+    if (!st.sched) { el.textContent = `지금 잡힌 알림은 없어요 · 알림 받는 폰 ${st.devices}대`; return; }
+    const at = toLocalISO(new Date(st.sched.dueAt));
+    const day = dayKey(at) === todayKey() ? '오늘' : fmtDayLong(dayKey(at));
+    el.textContent = `다음 알림: ${day} ${hhmm(at)} · ${st.sched.label || '급여'} · 알림 받는 폰 ${st.devices}대`;
+  } catch (err) {
+    if (el.isConnected) el.innerHTML = `<span class="warn-text">${esc(err.message)}</span>`;
+  }
 }
 
 function usageSection(s, localPhotos) {
@@ -119,6 +159,11 @@ export async function render(view, { query } = {}) {
           ${syncSection()}
         </section>
 
+        <section class="sec">
+          <h2 class="section-title">급여 알림</h2>
+          ${feedSection(s)}
+        </section>
+
         <section class="sec" id="photo-space">
           <h2 class="section-title">사진 저장 공간</h2>
           ${usageSection(s, localPhotos)}
@@ -143,6 +188,7 @@ export async function render(view, { query } = {}) {
 
         <p class="vet-note">행복이 응가일기 · 기록은 행동 패턴 파악용이에요. 구토·설사·체중 감소 같은 증상이 있으면 수의사 진료가 우선이에요.</p>
       </div>`;
+    fillFeedNext(view);
   };
 
   await draw();
@@ -156,7 +202,22 @@ export async function render(view, { query } = {}) {
       await setSetting('role', s.role === v ? null : v);
       return draw();
     }
-    const act = e.target.closest('[data-act]')?.dataset.act;
+    const actEl = e.target.closest('[data-act]');
+    const act = actEl?.dataset.act;
+    if (act === 'push-toggle') {
+      // 아이폰은 버튼을 누른 직후에만 권한을 물을 수 있어서, enablePush가 첫 동작으로 권한을 요청한다
+      const turnOn = !actEl.classList.contains('on');
+      actEl.disabled = true;
+      try {
+        if (turnOn) { await enablePush(); toast('이 폰에서 급여 알림을 받아요'); }
+        else { await disablePush(); toast('이 폰의 급여 알림을 껐어요'); }
+      } catch (err) { toast(err.message, 3200); }
+      return draw();
+    }
+    if (act === 'push-test') {
+      try { await testPush(); toast('테스트 알림을 보냈어요. 잠시 뒤 도착해요'); } catch (err) { toast(err.message, 3200); }
+      return;
+    }
     if (act === 'export') {
       try {
         const r = await exportBackup();
