@@ -1,8 +1,11 @@
 // 엑셀 '요약대시보드'·'시간대분석' 시트를 대신하는 계산. DB를 모르는 순수 함수다.
 import { gapMin, hourOf, CALL_SUCCESS, DISTANCES } from './model.js';
 
-/** 보호자와의 거리. 거리 항목이 생기기 전 기록도 '보호자 없음'이면 '다른 공간'으로 본다. */
-export const distanceOf = (p) => p.distance || (p.guardian === '없음' ? '다른 공간' : null);
+/**
+ * 보호자와의 거리. 사용자가 직접 고른 거리만 센다.
+ * '보호자 없음'일 때 자동으로 채워지는 '다른 공간'이나 거리를 안 고른 기록은 null(통계에서 뺌).
+ */
+export const distanceOf = (p) => (p.guardian && p.guardian !== '없음' && p.distance) || null;
 
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const rate = (n, d) => (d ? n / d : null);
@@ -57,7 +60,8 @@ export function computeMetrics(poops, mealsById) {
     eyeOn: group((p) => p.eyeContact === true),
     eyeOff: group((p) => p.eyeContact === false && p.guardian && p.guardian !== '없음'),
     byDistance: Object.fromEntries(DISTANCES.map((d) => [d, group((p) => distanceOf(p) === d)])),
-    distanceUnknown: known.filter((p) => !distanceOf(p)).length,
+    // 보호자 없음 기록은 거리를 묻지 않으므로 '거리 안 적은 건수'에서도 뺀다
+    distanceUnknown: known.filter((p) => p.guardian !== '없음' && !distanceOf(p)).length,
     hours,
   };
 }

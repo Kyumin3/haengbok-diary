@@ -1,6 +1,6 @@
 // 오프라인 지원: 앱 파일은 미리 캐시하고, 글꼴·Firebase SDK(CDN)는 처음 받을 때 캐시한다.
 // 앱 파일을 고치면 VERSION을 올려야 폰에 새 버전이 깔린다.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const APP_CACHE = `haengbok-app-${VERSION}`;
 const FONT_CACHE = 'haengbok-fonts';
 
