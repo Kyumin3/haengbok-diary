@@ -18,6 +18,10 @@ export const DISTANCE_HINT = {
   '3m 초과': '즉각적인 개입이 어려운 거리',
   '다른 공간': '같은 공간에 보호자가 없음',
 };
+/** 배변 후 첫 행동. 이 밖의 값(예전 자유 입력 포함)은 '기타'로 보고 그 글을 그대로 둔다. 글 없이 '기타'만 고르면 '기타'로 저장한다. */
+export const FIRST_ACTIONS = ['보호자 응시', '배변물 응시', '즉시 식분'];
+export const FIRST_ACTION_ETC = '기타';
+export const firstActionPick = (v) => (!v ? null : FIRST_ACTIONS.includes(v) ? v : FIRST_ACTION_ETC);
 export const WALK_KINDS = ['산책', '놀이'];
 
 /** 모든 시각은 시간대 없는 현지 시각 문자열 'YYYY-MM-DDTHH:mm:ss'로 저장한다 (정렬·인덱스 가능). */

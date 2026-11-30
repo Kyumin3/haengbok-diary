@@ -1,6 +1,6 @@
 // S03 상세 기록: 엑셀 22개 항목 전체 입력, 임시 기록 이어 쓰기
 import {
-  GUARDIANS, DISTANCES, DISTANCE_HINT, CALL_RESULTS, CALL_LABEL, STOOLS, STOOL_SHORT, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
+  GUARDIANS, DISTANCES, DISTANCE_HINT, FIRST_ACTIONS, FIRST_ACTION_ETC, firstActionPick, CALL_RESULTS, CALL_LABEL, STOOLS, STOOL_SHORT, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
   esc, hhmm, fmtMD, gapMin, fmtDuration, minutesBetween,
 } from '../model.js';
 import { db, get, savePoop, softDelete, getSettings, setSetting, addPhoto, removePhoto, usageOf } from '../db.js';
@@ -27,6 +27,8 @@ export async function render(view, { id }) {
   const s = await getSettings();
   const state = structuredClone(orig);
   state.signals = state.signals || [];
+  state.firstActionPick = firstActionPick(state.firstAction); // 화면용, 저장할 때 뺀다
+  let etcText = state.firstActionPick === FIRST_ACTION_ETC && state.firstAction !== FIRST_ACTION_ETC ? state.firstAction : '';
   let dirty = false;
   let adding = false;
   let meals = [], walks = [];
@@ -133,10 +135,10 @@ export async function render(view, { id }) {
             <div class="set-note" style="margin-bottom:6px">${state.distance
               ? esc(DISTANCE_HINT[state.distance] || '')
               : '1m 이내: 바로 개입 가능 · 1~3m: 즉각 개입이 어려울 수 있음 · 3m 초과: 즉각 개입 어려움 · 다른 공간: 같은 공간에 보호자 없음'}</div>` : ''}
-          <div class="list-row" style="flex-direction:column;align-items:stretch;gap:6px;padding:10px 0">
-            <span style="font-size:14px">배변 후 첫 행동</span>
-            <input class="field" data-text="firstAction" value="${esc(state.firstAction)}" placeholder="예: 바로 호출에 따라감">
-          </div>
+          <div class="label" style="margin-top:10px">배변 후 첫 행동</div>
+          <div style="margin:6px 0 4px">${chips('firstActionPick', [...FIRST_ACTIONS, FIRST_ACTION_ETC], state.firstActionPick, { size: 'sm' })}</div>
+          ${state.firstActionPick === FIRST_ACTION_ETC ? `
+            <input class="field" data-text="etcText" value="${esc(etcText)}" placeholder="어떤 행동을 했는지 적어 주세요" style="margin:2px 0 6px">` : ''}
           <div class="label" style="margin-top:10px">변을 먹었나요?</div>
           <div class="eaten-q" style="margin:6px 0">
             <button type="button" class="big-choice sm no ${state.eaten === false ? 'on' : ''}" data-k="eaten" data-v="false">안 먹었어요</button>
@@ -186,6 +188,15 @@ export async function render(view, { id }) {
   bindControls(view, state, (k, { rerender }) => {
     dirty = true;
     if (k === 'eaten' && !state.eaten) state.eatenAmount = null;
+    if (k === 'firstActionPick') {
+      const pick = state.firstActionPick;
+      state.firstAction = pick === FIRST_ACTION_ETC ? (etcText.trim() || FIRST_ACTION_ETC) : (pick || '');
+    }
+    if (k === 'etcText') {
+      etcText = state.etcText;
+      delete state.etcText;
+      state.firstAction = etcText.trim() || FIRST_ACTION_ETC;
+    }
     if (k === 'guardian' && (!state.guardian || state.guardian === '없음')) state.eyeContact = state.guardian === '없음' ? false : state.eyeContact;
     if (k === 'guardian') {
       // 보호자가 없으면 거리는 '다른 공간', 다시 사람을 고르면 거리를 새로 고르게 한다
@@ -249,7 +260,8 @@ export async function render(view, { id }) {
   const onBlur = (e) => { if (e.target.matches('[data-new-signal]') && adding) addSignal(e.target); };
 
   const save = async (status) => {
-    const out = { ...state, status };
+    const { firstActionPick: _pick, ...rest } = state;
+    const out = { ...rest, status };
     out.called = out.callResult ? out.callResult !== '해당없음' : null;
     if (!out.called) out.callSec = null;
     if (status === '완료') {
