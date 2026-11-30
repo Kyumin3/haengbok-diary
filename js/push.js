@@ -112,8 +112,8 @@ export async function syncFeedSchedule(force = false) {
       rev,
       dueAt: next ? parseAt(next.dueAt).getTime() : null,
       label: next?.label ?? null,
-      title: next ? `${dogName} ${next.label} 시간이에요` : null,
-      body: next ? `마지막 밥 ${hhmm(next.basisAt)} · 5시간 지났어요` : null,
+      title: next ? `${dogName} 배고파요 🐩` : null,
+      body: next ? `${next.label} 시간이에요 · 마지막 밥 ${hhmm(next.basisAt)}` : null,
     };
     const sig = JSON.stringify(body);
     if (!force && sig === (await getSetting('feedPushSent'))) return;
