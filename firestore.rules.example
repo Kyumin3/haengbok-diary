@@ -1,0 +1,17 @@
+// Firebase 콘솔 → Firestore Database → 규칙 탭에 붙여 넣고 '게시'한다.
+// 이 파일을 firestore.rules로 복사하고, 아래 두 이메일을 Authentication에 만든 두 사람의 이메일로 바꾼다.
+// firestore.rules는 실제 이메일이 들어가므로 저장소에 올리지 않는다(.gitignore).
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email in ['mom@example.com', 'dad@example.com'];
+    }
+
+    match /{store}/{id} {
+      allow read, write: if allowed()
+        && store in ['poops', 'meals', 'walks', 'photos', 'shared'];
+    }
+  }
+}

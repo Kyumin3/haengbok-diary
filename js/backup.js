@@ -1,5 +1,5 @@
 // JSON 백업 내보내기·가져오기. 같은 id는 updatedAt이 더 늦은 쪽을 남긴다.
-import { db, STORES, setSetting, notifyChange } from './db.js';
+import { db, STORES, setSetting, notifyChange, enqueue } from './db.js';
 
 export const BACKUP_VERSION = 1;
 
@@ -54,6 +54,7 @@ function validate(data) {
 export async function mergeBackup(data) {
   validate(data);
   const result = { added: 0, updated: 0, skipped: 0 };
+  const changed = [];
   await db.transaction('rw', STORES.map((s) => db[s]), async () => {
     for (const s of STORES) {
       const incoming = (data[s] || []).filter((r) => r && typeof r.id === 'string' && typeof r.at === 'string');
@@ -67,8 +68,11 @@ export async function mergeBackup(data) {
         else result.skipped++;
       });
       if (toPut.length) await db[s].bulkPut(toPut);
+      toPut.forEach((r) => changed.push([s, r.id]));
     }
   });
+  // 가져온 기록도 서버로 올린다
+  for (const [s, id] of changed) await enqueue(s, id);
   notifyChange();
   return result;
 }

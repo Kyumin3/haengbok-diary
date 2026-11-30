@@ -8,18 +8,33 @@ db.version(1).stores({
   walks: 'id, at, updatedAt',
   settings: 'key',
 });
+// v2: 사진 원본(이 폰 캐시), 서버로 보낼 변경 목록(outbox)
+db.version(2).stores({
+  photos: 'id',
+  outbox: 'key',
+});
 
 export const STORES = ['poops', 'meals', 'walks'];
+/** 두 폰이 같이 쓰는 설정. 역할·마지막 백업 같은 건 폰마다 다르다. */
+export const SHARED_SETTINGS = ['dogName', 'photo', 'customSignals', 'dupesIgnored'];
 const stamp = () => new Date().toISOString();
 const alive = (r) => !r.deleted;
 
 // 변경 알림: 화면이 다시 그려지도록
 export function notifyChange() { window.dispatchEvent(new CustomEvent('data-changed')); }
 
+/* ---------- 동기화 대기열 ---------- */
+/** kind: poops|meals|walks|photos|shared. 같은 key는 마지막 요청만 남는다. */
+export async function enqueue(kind, id, extra = {}) {
+  await db.outbox.put({ key: `${kind}/${id}`, kind, id, ...extra, queuedAt: stamp() });
+  window.dispatchEvent(new CustomEvent('outbox-changed'));
+}
+
 /* ---------- 설정 ---------- */
 const SETTING_DEFAULTS = {
   dogName: '행복이', role: null, photo: null, lastBackupAt: null,
-  customSignals: [], lastMealGrams: 22, lastWalkMinutes: 30, lastWalkKind: '산책',
+  customSignals: [], dupesIgnored: [], lastMealGrams: 22, lastWalkMinutes: 30, lastWalkKind: '산책',
+  usage: null, // { photoBytes, photoCount, recordBytes, checkedAt }
 };
 export async function getSettings() {
   const rows = await db.settings.toArray();
@@ -27,20 +42,30 @@ export async function getSettings() {
   for (const r of rows) s[r.key] = r.value;
   return s;
 }
-export async function setSetting(key, value) { await db.settings.put({ key, value }); }
+export async function getSetting(key) { return (await db.settings.get(key))?.value ?? SETTING_DEFAULTS[key] ?? null; }
+export async function setSetting(key, value) {
+  await db.settings.put({ key, value });
+  if (SHARED_SETTINGS.includes(key)) {
+    await db.settings.put({ key: 'sharedUpdatedAt', value: stamp() });
+    await enqueue('shared', 'settings');
+  }
+}
 
 /* ---------- 공통 저장·삭제 ---------- */
 export async function put(store, rec) {
   const r = { ...rec, id: rec.id || uuid(), updatedAt: stamp() };
   await db[store].put(r);
+  await enqueue(store, r.id);
   notifyChange();
   return r;
 }
-/** 삭제는 다른 폰과 병합할 수 있도록 tombstone으로 남긴다. */
-export async function softDelete(store, id) {
+/** 삭제는 다른 폰과 병합할 수 있도록 tombstone으로 남긴다. 붙어 있던 사진은 서버에서도 지운다 (keepPhoto면 남긴다). */
+export async function softDelete(store, id, { keepPhoto = false } = {}) {
   const r = await db[store].get(id);
   if (!r) return;
+  if (r.photoId && !keepPhoto) await removePhoto(r.photoId);
   await db[store].put({ id, at: r.at, deleted: true, updatedAt: stamp() });
+  await enqueue(store, id);
   notifyChange();
 }
 export async function get(store, id) {
@@ -76,4 +101,59 @@ export async function savePoop(p) {
 export async function lastMeal() {
   const rows = await db.meals.orderBy('at').reverse().limit(20).toArray();
   return rows.find(alive) || null;
+}
+
+/* ---------- 응가 사진 ----------
+ * 배변 기록에는 photoId와 작은 썸네일(photoThumb)만 넣는다.
+ * 원본은 Firestore photos/{id}에 따로 두고, 이 폰에서는 db.photos에 캐시한다.
+ */
+export async function addPhoto(poopId, at, data) {
+  const id = uuid();
+  await db.photos.put({ id, data, poopId, at });
+  await enqueue('photos', id, { op: 'put' });
+  return id;
+}
+export async function removePhoto(id) {
+  await db.photos.delete(id);
+  await enqueue('photos', id, { op: 'delete' });
+}
+
+/** day('YYYY-MM-DD') 이전에 기록한 응가 중 사진이 있는 것 */
+export async function poopsWithPhotoBefore(day) {
+  return (await db.poops.where('at').below(day).toArray()).filter((p) => alive(p) && p.photoId);
+}
+/** day 이전 사진을 모두 지운다. 기록 자체는 남긴다. 지운 장수를 돌려준다. */
+export async function deletePhotosBefore(day) {
+  const rows = await poopsWithPhotoBefore(day);
+  for (const p of rows) {
+    await removePhoto(p.photoId);
+    await db.poops.put({ ...p, photoId: null, photoThumb: null, updatedAt: stamp() });
+    await enqueue('poops', p.id);
+  }
+  window.dispatchEvent(new CustomEvent('photos-deleted'));
+  notifyChange();
+  return rows.length;
+}
+
+/* ---------- 저장 공간 ---------- */
+export const QUOTA_BYTES = 1024 ** 3; // Firestore 무료(Spark) 저장 한도 1GiB
+export const WARN_RATIO = 0.9;
+
+/** Firestore에 올라간 기록이 차지하는 양을 이 폰의 사본으로 어림한다 (인덱스 몫 포함). */
+export async function estimateRecordBytes() {
+  let total = 0;
+  for (const s of STORES) {
+    await db[s].each((r) => {
+      const { photoThumb, ...rest } = r;
+      total += JSON.stringify(rest).length * 2 + (photoThumb?.length || 0) + 200;
+    });
+  }
+  return total;
+}
+/** { used, ratio } 또는 아직 확인 전이면 null */
+export function usageOf(s) {
+  const u = s.usage;
+  if (!u) return null;
+  const used = (u.photoBytes || 0) + (u.recordBytes || 0);
+  return { used, ratio: used / QUOTA_BYTES, photoCount: u.photoCount || 0, checkedAt: u.checkedAt };
 }

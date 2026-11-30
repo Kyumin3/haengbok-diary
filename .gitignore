@@ -5,3 +5,5 @@ seed/
 *.json
 !manifest.webmanifest
 __pycache__/
+# 실제 이메일이 들어간 보안 규칙 (예시는 firestore.rules.example)
+firestore.rules

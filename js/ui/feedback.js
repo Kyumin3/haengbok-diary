@@ -1,7 +1,7 @@
 // 바텀시트, 확인창, 토스트, 발바닥 컨페티
 
 /** 화면 사이에 넘기는 작은 UI 상태 (예: 저장 직후 홈에서 얼굴 튀기기) */
-export const ui = { bounceNext: false };
+export const ui = { bounceNext: false, usageWarned: false };
 
 let toastTimer;
 export function toast(msg, ms = 2200) {

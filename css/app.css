@@ -356,3 +356,26 @@ details.box[open] summary::after { content: '접기'; }
   .bounce { animation: none; }
   .sheet, .sheet-backdrop, .tl-card { transition: none; }
 }
+
+/* ===== 사진·동기화·저장 공간 ===== */
+.tl-thumb { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--mint-50); }
+.poop-photo { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 14px; background: var(--mint-50); display: block; }
+.banner.danger { background: var(--coral-100); border-color: var(--coral-200); color: var(--coral-700); }
+.banner.danger b { color: var(--coral-700); }
+.warn-text { color: var(--coral-700); }
+.usage { display: flex; flex-direction: column; gap: 8px; }
+.usage-bar { height: 10px; border-radius: 5px; background: var(--mint-50); overflow: hidden; }
+.usage-bar i { display: block; height: 100%; background: var(--teal-600); border-radius: 5px; }
+.usage-bar.warn i { background: var(--coral-500); }
+.set-note code { font-size: 12px; background: var(--mint-50); padding: 1px 5px; border-radius: 6px; }
+.btn-secondary:disabled { opacity: 0.45; cursor: default; }
+
+/* ===== 중복 의심 ===== */
+button.banner { font: inherit; font-size: 13px; cursor: pointer; }
+.dupe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dupe-col { border: 1.5px solid var(--line-soft); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dupe-time { font-size: 17px; font-weight: 800; }
+.dupe-thumb { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+.dupe-col dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; font-size: 12.5px; }
+.dupe-col dt { color: var(--ink-500); }
+.dupe-col dd { margin: 0; overflow-wrap: anywhere; }

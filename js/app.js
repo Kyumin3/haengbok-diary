@@ -6,6 +6,7 @@ import * as settings from './screens/settings.js';
 import * as detail from './screens/detail.js';
 import { icons } from './ui/icons.js';
 import { db } from './db.js';
+import { startSync } from './sync.js';
 
 const TABS = [
   ['', '홈', icons.home], ['log', '기록', icons.list], ['stats', '통계', icons.stats], ['settings', '설정', icons.gear],
@@ -77,7 +78,7 @@ export function goBack() {
 // 저장소를 영구 보관으로 요청 (사파리가 7일 뒤 지우는 것을 막는 데 도움)
 navigator.storage?.persist?.().catch(() => {});
 
-db.open().then(route).catch((e) => {
+db.open().then(route).then(() => startSync()).catch((e) => {
   viewRef.innerHTML = `<div class="empty">저장소를 열 수 없어요.<br>${e.message}<br>사생활 보호 모드라면 일반 모드로 열어 주세요.</div>`;
 });
 

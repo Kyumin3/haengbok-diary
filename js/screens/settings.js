@@ -1,7 +1,9 @@
-// S06 설정: 이름·사진, 내 역할, JSON 백업 내보내기·가져오기
-import { ROLES, esc } from '../model.js';
-import { getSettings, setSetting, listAll, notifyChange } from '../db.js';
+// S06 설정: 이름·사진, 내 역할, 동기화(로그인), 사진 저장 공간, JSON 백업 내보내기·가져오기
+import { ROLES, esc, todayKey, addDays, fmtDayLong } from '../model.js';
+import { getSettings, setSetting, listAll, notifyChange, usageOf, poopsWithPhotoBefore, deletePhotosBefore, QUOTA_BYTES, WARN_RATIO } from '../db.js';
 import { exportBackup, importFile } from '../backup.js';
+import { status as sync, login, logout, flush, refreshUsage } from '../sync.js';
+import { fmtBytes } from '../photo.js';
 import { chips } from '../ui/controls.js';
 import { toast, confirmSheet } from '../ui/feedback.js';
 import { FACE } from './home.js';
@@ -25,10 +27,70 @@ async function shrinkPhoto(file) {
   return c.toDataURL('image/jpeg', 0.85);
 }
 
-export async function render(view) {
+function syncLine() {
+  if (!sync.user) return '';
+  const parts = [sync.pending ? `보낼 변경 ${sync.pending}건` : '모두 보냄'];
+  if (sync.lastSyncAt) parts.push(`마지막 동기화 ${fmtWhen(sync.lastSyncAt)}`);
+  return `${parts.join(' · ')}${sync.error ? `<br><span class="warn-text">${esc(sync.error)}</span>` : ''}`;
+}
+
+function syncSection() {
+  if (!sync.configured) {
+    return `<p class="set-note">아직 동기화가 설정되지 않아 기록은 이 폰에만 저장돼요. <code>js/firebase-config.js</code>에 Firebase 설정을 넣으면 두 폰이 자동으로 맞춰져요.</p>`;
+  }
+  if (!sync.ready) {
+    return `<p class="set-note">${esc(sync.error || '동기화 준비 중…')}</p>`;
+  }
+  if (!sync.user) {
+    return `
+      <p class="set-note">엄마·아빠 계정으로 로그인하면 두 폰의 기록과 사진이 자동으로 맞춰져요.</p>
+      <form class="stack" data-login style="gap:8px">
+        <input class="field" type="email" name="email" autocomplete="username" placeholder="이메일" required>
+        <input class="field" type="password" name="password" autocomplete="current-password" placeholder="비밀번호" required>
+        <button type="submit" class="btn-primary">로그인</button>
+      </form>
+      ${sync.error ? `<p class="set-note warn-text">${esc(sync.error)}</p>` : ''}`;
+  }
+  return `
+    <div class="list-row"><span>로그인</span><span class="muted" style="font-size:13px">${esc(sync.user)}</span></div>
+    <p class="set-note" data-sync-line>${syncLine()}</p>
+    <div class="grid2">
+      <button type="button" class="btn-secondary" style="height:44px" data-act="sync-now">지금 동기화</button>
+      <button type="button" class="btn-secondary" style="height:44px" data-act="logout">로그아웃</button>
+    </div>`;
+}
+
+function usageSection(s, localPhotos) {
+  const u = usageOf(s);
+  let head;
+  if (u && sync.user) {
+    const pct = Math.min(100, Math.round(u.ratio * 100));
+    const warn = u.ratio >= WARN_RATIO;
+    head = `
+      <div class="usage">
+        <div class="usage-bar ${warn ? 'warn' : ''}"><i style="width:${Math.max(1, pct)}%"></i></div>
+        <div class="row" style="justify-content:space-between">
+          <span class="num ${warn ? 'warn-text' : ''}" style="font-weight:700">약 ${fmtBytes(u.used)} / ${fmtBytes(QUOTA_BYTES)} (${pct}%)</span>
+          <button type="button" class="btn-small" data-act="usage-refresh">다시 확인</button>
+        </div>
+        <div class="set-note">서버 사진 ${u.photoCount}장 · 확인 ${fmtWhen(u.checkedAt)}</div>
+        ${warn ? '<div class="set-note warn-text">90% 이상 찼어요. 아래에서 오래된 사진을 지워 공간을 늘려 주세요.</div>' : ''}
+      </div>`;
+  } else {
+    head = `<div class="set-note">이 폰에 있는 사진 ${localPhotos}장. ${sync.user ? '서버 용량은 곧 확인돼요.' : '동기화에 로그인하면 서버 저장 공간(무료 1GB)이 보여요.'}</div>`;
+  }
+  return head;
+}
+
+export async function render(view, { query } = {}) {
+  let cutDay = addDays(todayKey(), -180);
+  let cutCount = 0;
+
   const draw = async () => {
     const s = await getSettings();
     const [poops, meals, walks] = await Promise.all([listAll('poops'), listAll('meals'), listAll('walks')]);
+    const localPhotos = poops.filter((p) => p.photoId).length;
+    cutCount = (await poopsWithPhotoBefore(cutDay)).length;
     view.innerHTML = `
       <div class="page-head"><h1 class="page-title">설정</h1></div>
       <div class="set-body">
@@ -53,12 +115,30 @@ export async function render(view) {
         </section>
 
         <section class="sec">
+          <h2 class="section-title">두 폰 동기화</h2>
+          ${syncSection()}
+        </section>
+
+        <section class="sec" id="photo-space">
+          <h2 class="section-title">사진 저장 공간</h2>
+          ${usageSection(s, localPhotos)}
+          <div class="label" style="margin-top:4px">이 날짜 전에 기록한 사진 지우기</div>
+          <div class="row">
+            <input class="field" type="date" data-cut value="${cutDay}" max="${todayKey()}" style="flex:1">
+          </div>
+          <button type="button" class="btn-secondary btn-danger" style="height:48px" data-act="cut" ${cutCount ? '' : 'disabled'}>
+            ${cutCount ? `${fmtDayLong(cutDay)} 전 사진 ${cutCount}장 지우기` : '이 날짜 전에는 사진이 없어요'}
+          </button>
+          <p class="set-note">기록은 그대로 남고 사진(썸네일 포함)만 지워져요. 두 폰 모두에서 지워지고 되돌릴 수 없어요.</p>
+        </section>
+
+        <section class="sec">
           <h2 class="section-title">백업·병합 (JSON)</h2>
           <div class="list-row"><span>저장된 기록</span><span class="muted num" style="font-size:13px">응가 ${poops.length} · 식사 ${meals.length} · 산책 ${walks.length}</span></div>
           <div class="list-row"><span>마지막 백업</span><span class="muted num" style="font-size:13px">${fmtWhen(s.lastBackupAt)}</span></div>
           <button type="button" class="btn-primary" data-act="export">백업 파일 내보내기</button>
           <label class="btn-secondary file-btn">백업 파일 가져오기·합치기<input type="file" accept="application/json,.json" data-import></label>
-          <p class="set-note">기록은 이 폰 안에만 저장돼요. 엄마·아빠 폰의 기록을 합치려면 한쪽에서 내보낸 파일을 다른 쪽에서 가져오세요. 같은 기록은 더 나중에 고친 쪽이 남고, 지운 기록도 함께 반영돼요. 양쪽 모두 같은 기록을 갖게 하려면 서로 한 번씩 주고받으면 돼요.</p>
+          <p class="set-note">${sync.user ? '동기화 중이라 따로 주고받을 필요는 없어요. 만일을 위해 가끔 내보내 두세요.' : '엄마·아빠 폰의 기록을 합치려면 한쪽에서 내보낸 파일을 다른 쪽에서 가져오세요. 같은 기록은 더 나중에 고친 쪽이 남고, 지운 기록도 함께 반영돼요.'} 백업 파일에는 사진 원본은 들어가지 않고 썸네일만 들어가요.</p>
         </section>
 
         <p class="vet-note">행복이 응가일기 · 기록은 행동 패턴 파악용이에요. 구토·설사·체중 감소 같은 증상이 있으면 수의사 진료가 우선이에요.</p>
@@ -66,6 +146,7 @@ export async function render(view) {
   };
 
   await draw();
+  if (query?.get('photos')) view.querySelector('#photo-space')?.scrollIntoView({ block: 'start' });
 
   const onClick = async (e) => {
     const role = e.target.closest('[data-k="role"]');
@@ -83,6 +164,19 @@ export async function render(view) {
       } catch (err) { toast(`내보내기 실패: ${err.message}`); }
     } else if (act === 'photo-reset') {
       await setSetting('photo', null); notifyChange();
+    } else if (act === 'sync-now') {
+      await flush(); await refreshUsage(true);
+      toast(sync.error ? sync.error : '동기화했어요', 2600);
+    } else if (act === 'logout') {
+      if (await confirmSheet('로그아웃할까요?<br><span class="muted" style="font-size:13px">이 폰의 기록은 그대로 남고, 다시 로그인하면 이어서 맞춰져요.</span>', { ok: '로그아웃', danger: false })) await logout();
+    } else if (act === 'usage-refresh') {
+      await refreshUsage(true);
+    } else if (act === 'cut') {
+      if (!cutCount) return;
+      const msg = `<b>${fmtDayLong(cutDay)}</b> 전에 기록한 사진 <b>${cutCount}장</b>을 지울까요?<br><span class="muted" style="font-size:13px">기록은 남고 사진만 지워져요. 두 폰 모두에서 지워지고 되돌릴 수 없어요.</span>`;
+      if (!(await confirmSheet(msg, { ok: `${cutCount}장 지우기` }))) return;
+      const n = await deletePhotosBefore(cutDay);
+      toast(`사진 ${n}장을 지웠어요${sync.user ? '' : '. 로그인하면 서버에서도 지워져요'}`, 2800);
     }
   };
 
@@ -102,13 +196,46 @@ export async function render(view) {
     } else if (t.matches('[data-name]')) {
       await setSetting('dogName', t.value.trim() || '행복이');
       toast('이름을 바꿨어요');
+    } else if (t.matches('[data-cut]') && t.value) {
+      cutDay = t.value;
+      await draw();
     }
   };
 
+  const onSubmit = async (e) => {
+    if (!e.target.matches('[data-login]')) return;
+    e.preventDefault();
+    const btn = e.target.querySelector('button');
+    btn.disabled = true; btn.textContent = '로그인 중…';
+    try {
+      await login(e.target.email.value.trim(), e.target.password.value);
+      document.activeElement?.blur();
+      await draw();
+      toast('로그인했어요. 기록을 맞추는 중이에요');
+    } catch (err) {
+      toast(err.message, 3200);
+      btn.disabled = false; btn.textContent = '로그인';
+    }
+  };
+
+  // 동기화 상태 줄만 갱신 (입력 중인 값이 지워지지 않게)
+  const onSync = () => { const el = view.querySelector('[data-sync-line]'); if (el) el.innerHTML = syncLine(); };
+
   view.addEventListener('click', onClick);
   view.addEventListener('change', onChange);
+  view.addEventListener('submit', onSubmit);
+  window.addEventListener('sync-status', onSync);
   return {
-    onData: draw,
-    cleanup: () => { view.removeEventListener('click', onClick); view.removeEventListener('change', onChange); },
+    onData: () => {
+      // 로그인 입력 중에는 다시 그리지 않는다
+      if (view.querySelector('[data-login]')?.contains(document.activeElement)) return;
+      return draw();
+    },
+    cleanup: () => {
+      view.removeEventListener('click', onClick);
+      view.removeEventListener('change', onChange);
+      view.removeEventListener('submit', onSubmit);
+      window.removeEventListener('sync-status', onSync);
+    },
   };
 }

@@ -5,6 +5,8 @@ import { mixedCards } from '../ui/cards.js';
 import { icons } from '../ui/icons.js';
 import { confirmSheet, toast } from '../ui/feedback.js';
 import { openMealWalk } from './mealWalkSheet.js';
+import { openDupes } from './dupeSheet.js';
+import { findDupes } from '../dupes.js';
 import { FACE } from './home.js';
 
 const SWIPE = 88;
@@ -47,6 +49,7 @@ export async function render(view, params) {
     const mealsById = Object.fromEntries([...weekMeals].map((m) => [m.id, m]));
     for (const p of poops) if (p.mealId && !mealsById[p.mealId]) { const m = await get('meals', p.mealId); if (m) mealsById[m.id] = m; }
 
+    const dupes = await findDupes();
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
     const dots = (k) => {
       const ps = weekPoops.filter((p) => p.at.slice(0, 10) === k);
@@ -82,6 +85,7 @@ export async function render(view, params) {
         </div>
       </header>
 
+      ${dupes.length ? `<button type="button" class="banner" data-act="dupes"><span>🔍</span><span>중복 의심 기록이 <b>${dupes.length}건</b> 있어요. 눌러서 확인해 주세요.</span></button>` : ''}
       <div class="tl-summary">
         <div class="counts">${mem.pendingOnly
           ? `미완성 <b class="c">${poops.length}</b>건 · 모든 날짜`
@@ -177,6 +181,7 @@ export async function render(view, params) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'prev') { mem.day = addDays(mondayOf(mem.day), -1); mem.pendingOnly = false; return draw(); }
     if (act === 'next') { const n = addDays(mondayOf(mem.day), 7); mem.day = n > today ? today : n; mem.pendingOnly = false; return draw(); }
+    if (act === 'dupes') return openDupes();
     if (act === 'eat') { mem.eatOnly = !mem.eatOnly; return draw(); }
     if (act === 'pending') { mem.pendingOnly = !mem.pendingOnly; return draw(); }
   };

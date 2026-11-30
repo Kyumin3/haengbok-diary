@@ -77,7 +77,7 @@ export function newPoop(at = nowISO()) {
     preState: null, stool: null, amount: null, guardian: null, eyeContact: null,
     firstAction: '', approachSec: null, eaten: null, eatenAmount: null,
     called: null, callSec: null, callResult: null, rewarded: null, recovered: null,
-    signals: [], note: '', recordedBy: null, status: '임시',
+    signals: [], note: '', recordedBy: null, status: '임시', photoId: null, photoThumb: null,
   };
 }
 

@@ -1,11 +1,13 @@
 // S01 홈
 import { todayKey, addDays, fmtDayLong, hhmm, minutesBetween, nowISO, fmtDuration, esc, CALL_SUCCESS } from '../model.js';
-import { list, listAll, lastMeal, getSettings, get } from '../db.js';
+import { list, listAll, lastMeal, getSettings, get, usageOf, WARN_RATIO } from '../db.js';
 import { mixedCards } from '../ui/cards.js';
 import { icons } from '../ui/icons.js';
-import { ui, bounce } from '../ui/feedback.js';
+import { ui, bounce, toast } from '../ui/feedback.js';
 import { openQuickRecord } from './quickSheet.js';
 import { openMealWalk } from './mealWalkSheet.js';
+import { openDupes } from './dupeSheet.js';
+import { findDupes } from '../dupes.js';
 
 export const FACE = 'assets/haengbok-face.png';
 
@@ -28,6 +30,9 @@ export async function render(view) {
 
   const backupDays = s.lastBackupAt ? (Date.now() - new Date(s.lastBackupAt)) / 86400000 : Infinity;
   const showBackup = allPoops.length > 0 && backupDays >= 7;
+  const dupes = await findDupes();
+  const usage = usageOf(s);
+  const showUsage = usage && usage.ratio >= WARN_RATIO;
 
   const today3 = { poops, meals, walks };
   const todayCount = poops.length + meals.length + walks.length;
@@ -71,6 +76,8 @@ export async function render(view) {
       </a>`).join('')}
     ${pending.length > 3 ? `<a class="pending-card" href="#/log?pending=1" style="border-style:solid;border-color:var(--line-soft)"><div style="flex:1" class="s">미완성 기록 ${pending.length - 3}건 더 보기</div>${icons.chevR}</a>` : ''}
 
+    ${showUsage ? `<a class="banner danger" href="#/settings?photos=1"><span>⚠️</span><span>저장 공간이 <b>${Math.min(100, Math.round(usage.ratio * 100))}%</b> 찼어요. 설정에서 오래된 사진을 지워 주세요.</span></a>` : ''}
+    ${dupes.length ? `<button type="button" class="banner" data-act="dupes"><span>🔍</span><span>중복 의심 기록이 <b>${dupes.length}건</b> 있어요. 눌러서 확인해 주세요.</span></button>` : ''}
     ${showBackup ? `<a class="banner" href="#/settings"><span>💾</span><span>${s.lastBackupAt ? `마지막 백업이 <b>${Math.floor(backupDays)}일 전</b>이에요.` : '아직 백업한 적이 없어요.'} 백업 파일을 내보내 두세요.</span></a>` : ''}
 
     <section class="home-section">
@@ -79,6 +86,11 @@ export async function render(view) {
         ? `<div class="tl-list">${mixedCards(today3, mealsById, 3)}</div>`
         : `<div class="empty card"><img src="${FACE}" alt="">오늘은 아직 기록이 없어요</div>`}
     </section>`;
+
+  if (showUsage && !ui.usageWarned) {
+    ui.usageWarned = true;
+    toast(`저장 공간이 ${Math.min(100, Math.round(usage.ratio * 100))}% 찼어요. 오래된 사진을 지워 주세요`, 3600);
+  }
 
   if (ui.bounceNext) {
     ui.bounceNext = false;
@@ -93,6 +105,7 @@ export async function render(view) {
     if (act === 'poop') openQuickRecord();
     else if (act === 'meal') openMealWalk('meal');
     else if (act === 'walk') openMealWalk('walk');
+    else if (act === 'dupes') openDupes();
     const card = e.target.closest('.tl-card[data-store="meals"], .tl-card[data-store="walks"]');
     if (card) {
       const rec = await get(card.dataset.store, card.dataset.id);

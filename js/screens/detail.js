@@ -3,7 +3,9 @@ import {
   GUARDIANS, CALL_RESULTS, CALL_LABEL, STOOLS, STOOL_SHORT, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
   esc, hhmm, fmtMD, gapMin, fmtDuration, minutesBetween,
 } from '../model.js';
-import { db, get, savePoop, softDelete, getSettings, setSetting } from '../db.js';
+import { db, get, savePoop, softDelete, getSettings, setSetting, addPhoto, removePhoto, usageOf } from '../db.js';
+import { compressPhoto } from '../photo.js';
+import { getPhoto } from '../sync.js';
 import { chips, seg, sw, stepper, bindControls } from '../ui/controls.js';
 import { toast, confirmSheet, pawConfetti, ui } from '../ui/feedback.js';
 import { icons } from '../ui/icons.js';
@@ -28,6 +30,9 @@ export async function render(view, { id }) {
   let dirty = false;
   let adding = false;
   let meals = [], walks = [];
+  let photoSrc = null;     // 원본 사진 (받기 전에는 썸네일을 보여 준다)
+  let photoNote = '';
+  let photoBusy = false;
 
   const loadLinks = async () => {
     [meals, walks] = await Promise.all([nearby('meals', state.at, 1440), nearby('walks', state.at, 1440)]);
@@ -104,6 +109,19 @@ export async function render(view, { id }) {
           ${seg('amount', AMOUNTS, state.amount)}
         </section>
 
+        <section class="sec">
+          <h2 class="section-title">사진</h2>
+          ${state.photoId ? `
+            <img class="poop-photo" src="${esc(photoSrc || state.photoThumb || '')}" alt="응가 사진">
+            ${photoNote ? `<div class="set-note">${esc(photoNote)}</div>` : ''}
+            <div class="row">
+              <label class="btn-small file-btn">사진 바꾸기<input type="file" accept="image/*" data-photo></label>
+              <button type="button" class="btn-small" data-act="photo-del">사진 지우기</button>
+            </div>` : `
+            <label class="btn-secondary file-btn" style="height:48px">${photoBusy ? '사진 줄이는 중…' : '+ 사진 추가'}<input type="file" accept="image/*" data-photo ${photoBusy ? 'disabled' : ''}></label>
+            <div class="set-note">변 상태를 나중에 비교할 수 있게 찍어 두세요. 작게 줄여서 저장돼요.</div>`}
+        </section>
+
         <section class="sec" style="gap:4px">
           <h2 class="section-title" style="margin-bottom:6px">배변 후</h2>
           <div class="label">사람 존재</div>
@@ -145,6 +163,19 @@ export async function render(view, { id }) {
 
   render();
 
+  const loadPhoto = async () => {
+    if (!state.photoId) return;
+    const id = state.photoId;
+    const data = await getPhoto(id);
+    if (id !== state.photoId) return;
+    photoSrc = data;
+    photoNote = data ? '' : '원본 사진을 아직 받지 못했어요. 인터넷에 연결되면 다시 열어 주세요.';
+    const img = view.querySelector('.poop-photo');
+    if (img && data) img.src = data;
+    else render();
+  };
+  loadPhoto();
+
   bindControls(view, state, (k, { rerender }) => {
     dirty = true;
     if (k === 'eaten' && !state.eaten) state.eatenAmount = null;
@@ -152,9 +183,29 @@ export async function render(view, { id }) {
     if (rerender) render();
   });
 
+  const setPhoto = async (file) => {
+    const u = usageOf(await getSettings());
+    if (u && u.ratio >= 1) return toast('저장 공간이 가득 찼어요. 설정에서 오래된 사진을 지워 주세요', 3200);
+    photoBusy = true; render();
+    try {
+      const { data, thumb } = await compressPhoto(file);
+      if (state.photoId) await removePhoto(state.photoId);
+      state.photoId = await addPhoto(state.id, state.at, data);
+      state.photoThumb = thumb;
+      photoSrc = data; photoNote = '';
+      await save(state.status);
+      toast(u && u.ratio >= 0.9 ? `사진을 저장했어요. 저장 공간이 ${Math.round(u.ratio * 100)}% 찼어요` : '사진을 저장했어요', 2600);
+    } catch { toast('사진을 읽을 수 없어요'); }
+    photoBusy = false; render();
+  };
+
   const onChange = async (e) => {
     const t = e.target;
-    if (t.matches('[data-k-at]') && t.value) {
+    if (t.matches('[data-photo]') && t.files[0]) {
+      const f = t.files[0];
+      t.value = '';
+      await setPhoto(f);
+    } else if (t.matches('[data-k-at]') && t.value) {
       state.at = t.value.length === 16 ? `${t.value}:00` : t.value;
       dirty = true;
       await loadLinks();
@@ -202,6 +253,14 @@ export async function render(view, { id }) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     if (act === 'add-signal') { adding = true; render(); }
+    else if (act === 'photo-del') {
+      if (!(await confirmSheet('이 기록의 사진을 지울까요?<br><span class="muted" style="font-size:13px">두 폰 모두에서 지워져요.</span>'))) return;
+      await removePhoto(state.photoId);
+      state.photoId = null; state.photoThumb = null; photoSrc = null; photoNote = '';
+      await save(state.status);
+      render();
+      toast('사진을 지웠어요');
+    }
     else if (act === 'back') { if (dirty) { await save(state.status); toast('저장했어요'); } goBack(); }
     else if (act === 'temp') { await save('임시'); toast('임시 저장했어요'); goBack(); }
     else if (act === 'done') {

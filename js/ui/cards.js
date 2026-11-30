@@ -22,6 +22,7 @@ export function poopCard(p, mealsById) {
   return `<a class="${cls}" href="#/poop/${p.id}" data-id="${p.id}" data-store="poops">
     <div class="time">${hhmm(p.at)}</div>
     <div class="body"><div class="title">${title}</div><div class="sub">${esc(subs.join(' · '))}</div></div>
+    ${p.photoThumb ? `<img class="tl-thumb" src="${esc(p.photoThumb)}" alt="">` : ''}
     ${pending ? '<span class="badge">미완성</span>' : '<div class="mark"></div>'}
   </a>`;
 }
