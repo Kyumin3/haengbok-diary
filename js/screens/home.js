@@ -29,7 +29,8 @@ export async function render(view) {
   const sinceMeal = () => (last ? `마지막 식사 ${hhmm(last.at)} · <b>${fmtDuration(minutesBetween(last.at, nowISO()))} 지남</b>` : '식사를 기록하면 경과 시간이 보여요');
 
   const backupDays = s.lastBackupAt ? (Date.now() - new Date(s.lastBackupAt)) / 86400000 : Infinity;
-  const showBackup = allPoops.length > 0 && backupDays >= 7;
+  // 백업한 적이 없으면 안내를 띄우지 않고, 마지막 백업이 7일 넘었을 때만 알린다
+  const showBackup = !!s.lastBackupAt && allPoops.length > 0 && backupDays >= 7;
   const dupes = await findDupes();
   const usage = usageOf(s);
   const showUsage = usage && usage.ratio >= WARN_RATIO;
@@ -78,7 +79,7 @@ export async function render(view) {
 
     ${showUsage ? `<a class="banner danger" href="#/settings?photos=1"><span>⚠️</span><span>저장 공간이 <b>${Math.min(100, Math.round(usage.ratio * 100))}%</b> 찼어요. 설정에서 오래된 사진을 지워 주세요.</span></a>` : ''}
     ${dupes.length ? `<button type="button" class="banner" data-act="dupes"><span>🔍</span><span>중복 의심 기록이 <b>${dupes.length}건</b> 있어요. 눌러서 확인해 주세요.</span></button>` : ''}
-    ${showBackup ? `<a class="banner" href="#/settings"><span>💾</span><span>${s.lastBackupAt ? `마지막 백업이 <b>${Math.floor(backupDays)}일 전</b>이에요.` : '아직 백업한 적이 없어요.'} 백업 파일을 내보내 두세요.</span></a>` : ''}
+    ${showBackup ? `<a class="banner" href="#/settings"><span>💾</span><span>마지막 백업이 <b>${Math.floor(backupDays)}일 전</b>이에요. 백업 파일을 내보내 두세요.</span></a>` : ''}
 
     <section class="home-section">
       <h3>오늘 기록 <a href="#/log">전체 보기</a></h3>

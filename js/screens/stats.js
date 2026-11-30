@@ -1,5 +1,5 @@
 // S05 통계: 엑셀 요약대시보드 + 시간대분석 대체
-import { todayKey, addDays, dayKey, DISTANCES, DISTANCE_HINT } from '../model.js';
+import { todayKey, addDays, dayKey, DISTANCES, DISTANCE_HINT, PRE_STATES, STOOLS, AMOUNTS, FIRST_ACTIONS, FIRST_ACTION_ETC } from '../model.js';
 import { list, listAll } from '../db.js';
 import { computeMetrics, pct, round } from '../metrics.js';
 import { FACE } from './home.js';
@@ -15,23 +15,39 @@ function heatColor(h) {
   return `color-mix(in srgb, var(--coral-500) ${Math.round(45 + r * 55)}%, white)`;
 }
 
+/** 카테고리마다 [이름, [[상황 문구, group], ...]] */
+function categories(m) {
+  return [
+    ['사람 존재', [['보호자 없을 때', m.byGuardian['없음']], ['엄마만 있을 때', m.byGuardian['엄마']],
+      ['아빠만 있을 때', m.byGuardian['아빠']], ['둘 다 있을 때', m.byGuardian['둘 다']]]],
+    ['아이컨택', [['아이컨택했을 때', m.eyeOn], ['아이컨택 안 했을 때', m.eyeOff]]],
+    ['보호자 거리', DISTANCES.map((d) => [`보호자가 ${d}에 있을 때`, m.byDistance[d]])],
+    ['직전 상태', PRE_STATES.map((v) => [`'${v}'일 때`, m.byPreState[v]])],
+    ['배변 상태', STOOLS.map((v) => [`변이 '${v}'일 때`, m.byStool[v]])],
+    ['변 양', AMOUNTS.map((v) => [`양이 '${v}'일 때`, m.byAmount[v]])],
+    // '즉시 식분'은 늘 식분이라 비교에서 뺀다
+    ['배변 후 첫 행동', [...FIRST_ACTIONS.filter((v) => v !== '즉시 식분'), FIRST_ACTION_ETC].map((v) => [`첫 행동이 '${v}'일 때`, m.byFirstAction[v]])],
+  ];
+}
+
 function insight(m, days) {
-  if (m.known < 3) return { t: '기록이 쌓이면 위험한 상황을 알려 드려요.', s: '식분 여부가 들어간 기록이 3건 이상 필요해요.' };
-  const groups = [
-    ['보호자 없을 때', m.byGuardian['없음']], ['엄마만 있을 때', m.byGuardian['엄마']], ['아빠만 있을 때', m.byGuardian['아빠']],
-    ['둘 다 있을 때', m.byGuardian['둘 다']], ['아이컨택했을 때', m.eyeOn],
-    ...DISTANCES.filter((d) => d !== '다른 공간').map((d) => [`보호자가 ${d}에 있을 때`, m.byDistance[d]]),
-  ].filter(([, g]) => g.n >= 2);
-  const worst = groups.sort((a, b) => b[1].rate - a[1].rate)[0];
-  const best = groups.sort((a, b) => a[1].rate - b[1].rate)[0];
-  let t;
-  if (worst && worst[1].rate > 0) t = `${worst[0]} 식분 위험이 가장 높아요 (${pct(worst[1].rate)}).`;
-  else t = '이 기간에는 식분이 없었어요. 잘하고 있어요!';
-  if (best && worst && best !== worst && best[1].rate < worst[1].rate) t += ` ${best[0]}는 ${pct(best[1].rate)}예요.`;
+  if (m.known < 3) return { lines: [], t: '기록이 쌓이면 위험한 상황을 알려 드려요.', s: '식분 여부가 들어간 기록이 3건 이상 필요해요.' };
+  // 카테고리마다 2건 이상 기록된 상황끼리 비교한다
+  const lines = categories(m).map(([cat, list]) => {
+    const groups = list.filter(([, g]) => g.n >= 2);
+    if (groups.length < 2) return [cat, '비교할 기록이 아직 부족해요.'];
+    const worst = [...groups].sort((a, b) => b[1].rate - a[1].rate)[0];
+    const best = [...groups].sort((a, b) => a[1].rate - b[1].rate)[0];
+    if (!(worst[1].rate > 0)) return [cat, '식분이 없었어요.'];
+    let t = `${worst[0]} 식분 위험이 가장 높아요 (${pct(worst[1].rate)}).`;
+    if (best[1].rate < worst[1].rate) t += ` ${best[0]}는 ${pct(best[1].rate)}예요.`;
+    return [cat, t];
+  });
+  const t = m.eaten ? '상황별로 식분 위험을 비교했어요.' : '이 기간에는 식분이 없었어요. 잘하고 있어요!';
   const s = m.known < 30 || days < 14
-    ? `기록이 ${m.known}건뿐이라 2~4주 더 쌓아서 판단해요.`
-    : `${m.known}건 기준이에요.`;
-  return { t, s };
+    ? `기록이 ${m.known}건뿐이라 2~4주 더 쌓아서 판단해요. 각 상황은 2건 이상 기록돼야 비교해요.`
+    : `${m.known}건 기준이에요. 각 상황은 2건 이상 기록돼야 비교해요.`;
+  return { lines: m.eaten ? lines : [], t, s };
 }
 
 export async function render(view) {
@@ -112,7 +128,8 @@ export async function render(view) {
 
         <div class="insight">
           <img src="${FACE}" alt="">
-          <div><b>${ins.t}</b><br><span>${ins.s}</span></div>
+          <div><b>${ins.t}</b>${ins.lines.length ? `
+            <ul class="insight-list">${ins.lines.map(([cat, t]) => `<li><b>${cat}</b> · ${t}</li>`).join('')}</ul>` : '<br>'}<span>${ins.s}</span></div>
         </div>
 
         <details class="box">
