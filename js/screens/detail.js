@@ -1,6 +1,6 @@
 // S03 상세 기록: 엑셀 22개 항목 전체 입력, 임시 기록 이어 쓰기
 import {
-  GUARDIANS, CALL_RESULTS, CALL_LABEL, STOOLS, STOOL_SHORT, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
+  GUARDIANS, DISTANCES, DISTANCE_HINT, CALL_RESULTS, CALL_LABEL, STOOLS, STOOL_SHORT, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
   esc, hhmm, fmtMD, gapMin, fmtDuration, minutesBetween,
 } from '../model.js';
 import { db, get, savePoop, softDelete, getSettings, setSetting, addPhoto, removePhoto, usageOf } from '../db.js';
@@ -126,7 +126,13 @@ export async function render(view, { id }) {
           <h2 class="section-title" style="margin-bottom:6px">배변 후</h2>
           <div class="label">사람 존재</div>
           <div style="margin:6px 0 4px">${chips('guardian', GUARDIANS, state.guardian, { size: 'sm' })}</div>
-          ${state.guardian && state.guardian !== '없음' ? `<div class="list-row"><span>배변 당시 아이컨택</span>${sw('eyeContact', state.eyeContact)}</div>` : ''}
+          ${state.guardian && state.guardian !== '없음' ? `
+            <div class="list-row"><span>배변 당시 아이컨택</span>${sw('eyeContact', state.eyeContact)}</div>
+            <div class="label" style="margin-top:10px">보호자와의 거리</div>
+            <div style="margin:6px 0 4px">${chips('distance', DISTANCES, state.distance, { size: 'sm' })}</div>
+            <div class="set-note" style="margin-bottom:6px">${state.distance
+              ? esc(DISTANCE_HINT[state.distance] || '')
+              : '1m 이내: 바로 개입 가능 · 1~3m: 즉각 개입이 어려울 수 있음 · 3m 초과: 즉각 개입 어려움 · 다른 공간: 같은 공간에 보호자 없음'}</div>` : ''}
           <div class="list-row" style="flex-direction:column;align-items:stretch;gap:6px;padding:10px 0">
             <span style="font-size:14px">배변 후 첫 행동</span>
             <input class="field" data-text="firstAction" value="${esc(state.firstAction)}" placeholder="예: 바로 호출에 따라감">
@@ -162,6 +168,7 @@ export async function render(view, { id }) {
   };
 
   render();
+  let prevGuardian = state.guardian;
 
   const loadPhoto = async () => {
     if (!state.photoId) return;
@@ -180,6 +187,12 @@ export async function render(view, { id }) {
     dirty = true;
     if (k === 'eaten' && !state.eaten) state.eatenAmount = null;
     if (k === 'guardian' && (!state.guardian || state.guardian === '없음')) state.eyeContact = state.guardian === '없음' ? false : state.eyeContact;
+    if (k === 'guardian') {
+      // 보호자가 없으면 거리는 '다른 공간', 다시 사람을 고르면 거리를 새로 고르게 한다
+      if (state.guardian === '없음') state.distance = '다른 공간';
+      else if (prevGuardian === '없음' && state.distance === '다른 공간') state.distance = null;
+      prevGuardian = state.guardian;
+    }
     if (rerender) render();
   });
 

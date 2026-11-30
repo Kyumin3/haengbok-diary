@@ -14,6 +14,7 @@ function rows(store, r) {
     ['상태', r.status === '완료' ? '완료' : '미완성'],
     ['식분', yn(r.eaten, `먹음${r.eatenAmount ? ` (${esc(r.eatenAmount)})` : ''}`, '안 먹음')],
     ['사람', v(guardianPhrase(r))],
+    ['거리', v(r.distance)],
     ['호출', v(r.callResult && (CALL_LABEL[r.callResult] ?? r.callResult))],
     ['변', [r.stool, r.amount].filter(Boolean).map(esc).join(' · ') || '–'],
     ['메모', r.note ? esc(r.note.length > 40 ? `${r.note.slice(0, 40)}…` : r.note) : '–'],

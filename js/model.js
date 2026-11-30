@@ -11,6 +11,13 @@ export const EATEN_AMOUNTS = ['한입/소량', '절반', '거의 전부', '전�
 export const PRE_STATES = ['수면 중 기상', '깬 채 혼자', '식사 직후', '산책 직후'];
 export const DEFAULT_SIGNALS = ['패드 냄새 맡기', '패드 위 안절부절', '빙글빙글', '놀이 중단'];
 export const ROLES = ['엄마', '아빠'];
+export const DISTANCES = ['1m 이내', '1~3m', '3m 초과', '다른 공간'];
+export const DISTANCE_HINT = {
+  '1m 이내': '바로 개입할 수 있는 거리',
+  '1~3m': '가까이 있지만 즉각 개입이 어려울 수 있는 거리',
+  '3m 초과': '즉각적인 개입이 어려운 거리',
+  '다른 공간': '같은 공간에 보호자가 없음',
+};
 export const WALK_KINDS = ['산책', '놀이'];
 
 /** 모든 시각은 시간대 없는 현지 시각 문자열 'YYYY-MM-DDTHH:mm:ss'로 저장한다 (정렬·인덱스 가능). */
@@ -74,7 +81,7 @@ export function uuid() {
 export function newPoop(at = nowISO()) {
   return {
     id: uuid(), at, mealId: undefined, walkId: undefined,
-    preState: null, stool: null, amount: null, guardian: null, eyeContact: null,
+    preState: null, stool: null, amount: null, guardian: null, eyeContact: null, distance: null,
     firstAction: '', approachSec: null, eaten: null, eatenAmount: null,
     called: null, callSec: null, callResult: null, rewarded: null, recovered: null,
     signals: [], note: '', recordedBy: null, status: '임시', photoId: null, photoThumb: null,

@@ -1,5 +1,5 @@
 // S05 통계: 엑셀 요약대시보드 + 시간대분석 대체
-import { todayKey, addDays, dayKey } from '../model.js';
+import { todayKey, addDays, dayKey, DISTANCES, DISTANCE_HINT } from '../model.js';
 import { list, listAll } from '../db.js';
 import { computeMetrics, pct, round } from '../metrics.js';
 import { FACE } from './home.js';
@@ -20,6 +20,7 @@ function insight(m, days) {
   const groups = [
     ['보호자 없을 때', m.byGuardian['없음']], ['엄마만 있을 때', m.byGuardian['엄마']], ['아빠만 있을 때', m.byGuardian['아빠']],
     ['둘 다 있을 때', m.byGuardian['둘 다']], ['아이컨택했을 때', m.eyeOn],
+    ...DISTANCES.filter((d) => d !== '다른 공간').map((d) => [`보호자가 ${d}에 있을 때`, m.byDistance[d]]),
   ].filter(([, g]) => g.n >= 2);
   const worst = groups.sort((a, b) => b[1].rate - a[1].rate)[0];
   const best = groups.sort((a, b) => a[1].rate - b[1].rate)[0];
@@ -48,6 +49,14 @@ export async function render(view) {
       ['보호자 없음', m.byGuardian['없음']], ['엄마 있음', m.byGuardian['엄마']], ['아빠 있음', m.byGuardian['아빠']],
       ['둘 다 있음', m.byGuardian['둘 다']], ['아이컨택 O', m.eyeOn], ['아이컨택 X', m.eyeOff],
     ].filter(([, g]) => g.n > 0);
+
+    const distBars = DISTANCES.map((d) => [d, m.byDistance[d]]).filter(([, g]) => g.n > 0);
+    const barRows = (list) => list.map(([label, g]) => `
+              <div class="bar-row">
+                <div class="bl">${label}</div>
+                <div class="bt"><div class="bf" style="width:${Math.round((g.rate || 0) * 100)}%;${g.rate ? '' : 'min-width:0'}"></div></div>
+                <div class="bv"><b>${pct(g.rate)}</b> ${g.eaten}/${g.n}</div>
+              </div>`).join('');
 
     const heatRow = (start) => m.hours.slice(start, start + 12).map((h) =>
       `<button type="button" data-hour="${h.h}" class="${mem.hour === h.h ? 'sel' : ''}" style="background:${heatColor(h)}" aria-label="${h.h}시 응가 ${h.poops}회 식분 ${h.eaten}회"></button>`).join('');
@@ -89,13 +98,16 @@ export async function render(view) {
         <section class="box">
           <h2 class="section-title">상황별 식분율</h2>
           <div class="bars">
-            ${bars.length ? bars.map(([label, g]) => `
-              <div class="bar-row">
-                <div class="bl">${label}</div>
-                <div class="bt"><div class="bf" style="width:${Math.round((g.rate || 0) * 100)}%;${g.rate ? '' : 'min-width:0'}"></div></div>
-                <div class="bv"><b>${pct(g.rate)}</b> ${g.eaten}/${g.n}</div>
-              </div>`).join('') : '<div class="muted" style="font-size:13px">사람 존재를 기록하면 비교할 수 있어요</div>'}
+            ${bars.length ? barRows(bars) : '<div class="muted" style="font-size:13px">사람 존재를 기록하면 비교할 수 있어요</div>'}
           </div>
+        </section>
+
+        <section class="box">
+          <h2 class="section-title">보호자 거리별 식분율</h2>
+          <div class="bars">
+            ${distBars.length ? barRows(distBars) : '<div class="muted" style="font-size:13px">보호자와의 거리를 기록하면 비교할 수 있어요</div>'}
+          </div>
+          <p class="set-note" style="margin:8px 0 0">${DISTANCES.map((d) => `${d}: ${DISTANCE_HINT[d]}`).join(' · ')}${m.distanceUnknown ? `<br>거리를 기록하지 않은 ${m.distanceUnknown}건은 빼고 계산했어요.` : ''}</p>
         </section>
 
         <div class="insight">

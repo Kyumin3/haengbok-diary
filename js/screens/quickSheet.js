@@ -83,6 +83,7 @@ export function openQuickRecord() {
         eaten: state.eaten,
         eatenAmount: state.eaten ? state.eatenAmount : null,
         guardian: state.guardian,
+        distance: state.guardian === '없음' ? '다른 공간' : null,
         callResult: state.callResult,
         called: state.callResult ? state.callResult !== '해당없음' : null,
         recordedBy: settings.role,
