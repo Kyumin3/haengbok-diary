@@ -73,7 +73,9 @@ export function gapMin(poopAt, mealAt) {
  */
 export const FEED_GAP_MIN = 300;
 export const FEED_MAX = 4;
-export const SNOOZE_MIN = [10, 30]; // sw.js의 알림창 버튼과 같은 값
+export const SNOOZE_MIN = [10, 30]; // 안드로이드 알림창 버튼. sw.js의 같은 상수와 맞춘다
+export const SNOOZE_STEP = 10;      // 앱 안 급여 알림 시트에서 10분 단위로 미룬다
+export const SNOOZE_MAX = 180;      // push-worker의 SNOOZE_MAX_MIN과 같은 값
 
 /** todayAts: 오늘 식사 시각들, now: 지금 시각. { dueAt, label, basisAt } 또는 알릴 게 없으면 null */
 export function nextFeeding(todayAts, now = nowISO()) {
