@@ -113,7 +113,7 @@ a { color: inherit; text-decoration: none; }
    날짜 칸은 iPhone에서 자체 최소 너비 때문에 넘칠 수 있어 막아 둔다. */
 .field[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; }
 .field:focus { border-color: var(--teal-600); }
-textarea.field { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+textarea.field { height: auto; min-height: 168px; max-height: 60vh; padding: 10px 12px; resize: vertical; line-height: 1.5; field-sizing: content; }
 
 /* ===== S01 홈 ===== */
 .home-hero {

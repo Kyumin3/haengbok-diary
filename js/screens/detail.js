@@ -155,7 +155,7 @@ export async function render(view, { id }) {
 
         <label class="sec">
           <span class="section-title">메모</span>
-          <textarea class="field" data-text="note" rows="3" placeholder="홈캠에서 본 행동을 적어 주세요">${esc(state.note)}</textarea>
+          <textarea class="field" data-text="note" rows="6" placeholder="홈캠에서 본 행동을 적어 주세요">${esc(state.note)}</textarea>
         </label>
 
         <button type="button" class="btn-secondary btn-danger" data-act="delete" style="height:48px">이 기록 삭제</button>

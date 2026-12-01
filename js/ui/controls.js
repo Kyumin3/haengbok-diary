@@ -71,9 +71,17 @@ export function bindControls(root, state, onChange) {
       onChange(t.dataset.num, { rerender: false });
     } else if (t.dataset.text) {
       state[t.dataset.text] = t.value;
+      if (t.tagName === 'TEXTAREA') autoGrow(t);
       onChange(t.dataset.text, { rerender: false });
     }
   });
+}
+
+/** 메모 칸을 글 길이에 맞춰 늘린다. CSS field-sizing을 지원하는 브라우저는 그대로 둔다. */
+export function autoGrow(ta) {
+  if (CSS.supports?.('field-sizing', 'content')) return;
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight + 2}px`;
 }
 
 /** 다시 그릴 때 스크롤·포커스를 지키기 위한 도우미 */
