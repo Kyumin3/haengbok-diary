@@ -211,7 +211,9 @@ textarea.field { height: auto; min-height: 168px; max-height: 60vh; padding: 10p
 }
 .day .dw { font-size: 11px; }
 .day .dd { font-size: 15px; font-weight: 700; }
-.day .dots { display: flex; gap: 2px; height: 5px; }
+.day .dots { display: flex; align-items: center; gap: 2px; height: 5px; }
+.day .dots .more { font-size: 9px; font-weight: 700; line-height: 5px; color: var(--teal-600); margin-left: 1px; }
+.day .dots .more.c { color: var(--coral-500); }
 .day .dots i { width: 5px; height: 5px; border-radius: 3px; background: var(--teal-600); }
 .day .dots i.c { background: var(--coral-500); }
 .day.today { background: rgba(255,255,255,0.6); color: var(--ink-900); }
@@ -219,6 +221,8 @@ textarea.field { height: auto; min-height: 168px; max-height: 60vh; padding: 10p
 .day.sel .dd { font-weight: 800; }
 .day.sel .dots i { background: var(--white); }
 .day.sel .dots i.c { background: #FFC9C3; }
+.day.sel .dots .more { color: var(--white); }
+.day.sel .dots .more.c { color: #FFC9C3; }
 .day:disabled { opacity: 0.35; }
 .tl-summary { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 8px; gap: 8px; }
 .tl-summary .counts { font-size: 14px; color: var(--ink-700); }

@@ -53,7 +53,13 @@ export async function render(view, params) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
     const dots = (k) => {
       const ps = weekPoops.filter((p) => p.at.slice(0, 10) === k);
-      return ps.slice(0, 4).map((p) => `<i class="${p.eaten ? 'c' : ''}"></i>`).join('');
+      const dot = (p) => `<i class="${p.eaten ? 'c' : ''}"></i>`;
+      if (ps.length <= 4) return ps.map(dot).join('');
+      // 5번 이상인 날은 점 3개 + '+남은 수'. 식분 점을 먼저 넣어 숨겨지지 않게 한다
+      const shown = [...ps.filter((p) => p.eaten), ...ps.filter((p) => !p.eaten)].slice(0, 3);
+      const rest = ps.length - 3;
+      const restEaten = ps.filter((p) => p.eaten).length > 3;
+      return `${shown.map(dot).join('')}<b class="more ${restEaten ? 'c' : ''}">+${rest}</b>`;
     };
 
     let listHtml;
