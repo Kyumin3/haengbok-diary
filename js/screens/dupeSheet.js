@@ -1,5 +1,5 @@
 // 중복 의심 확인 시트: 두 기록을 나란히 보여 주고 남길 쪽을 고른다
-import { esc, hhmmss, fmtDayLong, guardianPhrase, CALL_LABEL } from '../model.js';
+import { esc, hhmmss, fmtDayLong, guardianPhrase, CALL_LABEL, stoolOf } from '../model.js';
 import { findDupes, mergeDupe, ignoreDupe, STORE_NAME, WINDOW_MIN } from '../dupes.js';
 import { openSheet, toast } from '../ui/feedback.js';
 
@@ -17,7 +17,7 @@ function rows(store, r) {
     ['거리', v(r.distance)],
     ['첫 행동', v(r.firstAction)],
     ['호출', v(r.callResult && (CALL_LABEL[r.callResult] ?? r.callResult))],
-    ['변', [r.stool, r.amount].filter(Boolean).map(esc).join(' · ') || '–'],
+    ['변', [stoolOf(r), r.amount].filter(Boolean).map(esc).join(' · ') || '–'],
     ['메모', r.note ? esc(r.note.length > 40 ? `${r.note.slice(0, 40)}…` : r.note) : '–'],
   ];
 }

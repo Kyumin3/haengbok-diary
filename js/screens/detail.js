@@ -1,6 +1,6 @@
 // S03 상세 기록: 엑셀 22개 항목 전체 입력, 임시 기록 이어 쓰기
 import {
-  GUARDIANS, DISTANCES, DISTANCE_HINT, FIRST_ACTIONS, FIRST_ACTION_ETC, firstActionPick, CALL_RESULTS, CALL_LABEL, STOOLS, STOOL_SHORT, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
+  GUARDIANS, DISTANCES, DISTANCE_HINT, FIRST_ACTIONS, FIRST_ACTION_ETC, firstActionPick, CALL_RESULTS, CALL_LABEL, STOOLS, stoolOf, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
   esc, hhmm, fmtMD, gapMin, fmtDuration, minutesBetween,
 } from '../model.js';
 import { db, get, savePoop, softDelete, getSettings, setSetting, addPhoto, removePhoto, usageOf } from '../db.js';
@@ -27,6 +27,7 @@ export async function render(view, { id }) {
   const s = await getSettings();
   const state = structuredClone(orig);
   state.signals = state.signals || [];
+  state.stool = stoolOf(state);
   state.firstActionPick = firstActionPick(state.firstAction); // 화면용, 저장할 때 뺀다
   let etcText = state.firstActionPick === FIRST_ACTION_ETC && state.firstAction !== FIRST_ACTION_ETC ? state.firstAction : '';
   let dirty = false;
@@ -106,7 +107,7 @@ export async function render(view, { id }) {
         <section class="sec">
           <h2 class="section-title">배변</h2>
           <div class="label">상태</div>
-          ${seg('stool', STOOLS, state.stool, STOOL_SHORT)}
+          ${chips('stool', STOOLS, state.stool, { size: 'sm' })}
           <div class="label">양</div>
           ${seg('amount', AMOUNTS, state.amount)}
         </section>

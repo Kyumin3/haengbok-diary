@@ -1,5 +1,5 @@
 // 엑셀 '요약대시보드'·'시간대분석' 시트를 대신하는 계산. DB를 모르는 순수 함수다.
-import { gapMin, hourOf, CALL_SUCCESS, DISTANCES, PRE_STATES, STOOLS, AMOUNTS, FIRST_ACTIONS, FIRST_ACTION_ETC, firstActionPick } from './model.js';
+import { gapMin, hourOf, CALL_SUCCESS, DISTANCES, PRE_STATES, STOOLS, stoolOf, AMOUNTS, FIRST_ACTIONS, FIRST_ACTION_ETC, firstActionPick } from './model.js';
 
 /**
  * 보호자와의 거리. 사용자가 직접 고른 거리만 센다.
@@ -64,7 +64,7 @@ export function computeMetrics(poops, mealsById) {
     distanceUnknown: known.filter((p) => p.guardian !== '없음' && !distanceOf(p)).length,
     // 카테고리별 식분율 (값을 안 고른 기록은 그 카테고리에서 빠진다)
     byPreState: Object.fromEntries(PRE_STATES.map((v) => [v, group((p) => p.preState === v)])),
-    byStool: Object.fromEntries(STOOLS.map((v) => [v, group((p) => p.stool === v)])),
+    byStool: Object.fromEntries(STOOLS.map((v) => [v, group((p) => stoolOf(p) === v)])),
     byAmount: Object.fromEntries(AMOUNTS.map((v) => [v, group((p) => p.amount === v)])),
     byFirstAction: Object.fromEntries([...FIRST_ACTIONS, FIRST_ACTION_ETC].map((v) => [v, group((p) => firstActionPick(p.firstAction) === v)])),
     hours,

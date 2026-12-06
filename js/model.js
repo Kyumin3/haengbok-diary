@@ -4,8 +4,9 @@ export const GUARDIANS = ['없음', '엄마', '아빠', '둘 다'];
 export const CALL_RESULTS = ['즉시 반응', '늦게 반응', '무반응', '해당없음'];
 export const CALL_LABEL = { '해당없음': '호출 안 함' };
 export const CALL_SUCCESS = ['즉시 반응', '늦게 반응']; // 엑셀 대시보드 B6 기준
-export const STOOLS = ['정상', '약간 무름', '설사', '단단함'];
-export const STOOL_SHORT = { '약간 무름': '무름', '단단함': '단단' };
+export const STOOLS = ['정상', '살짝 무름', '중간 무름', '많이 무름', '설사', '단단함'];
+/** 예전 기록의 '약간 무름'(화면에는 '무름'으로 보였다)은 '중간 무름'으로 본다. */
+export const stoolOf = (p) => (p.stool === '약간 무름' ? '중간 무름' : p.stool ?? null);
 export const AMOUNTS = ['소', '중', '대'];
 export const EATEN_AMOUNTS = ['한입/소량', '절반', '거의 전부', '전부'];
 export const PRE_STATES = ['수면 중 기상', '깬 채 혼자', '식사 직후', '산책 직후'];

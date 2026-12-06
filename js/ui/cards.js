@@ -1,5 +1,5 @@
 // 타임라인 카드 (홈·기록 화면 공용)
-import { esc, hhmm, gapMin, guardianPhrase, CALL_LABEL, fmtDuration } from '../model.js';
+import { esc, stoolOf, hhmm, gapMin, guardianPhrase, CALL_LABEL, fmtDuration } from '../model.js';
 
 export function poopCard(p, mealsById) {
   const pending = p.status !== '완료';
@@ -13,7 +13,7 @@ export function poopCard(p, mealsById) {
   if (g) subs.push(g);
   if (p.eaten && p.called && p.callSec) subs.push(`${p.callSec}초 뒤 호출`);
   if (p.callResult) subs.push(CALL_LABEL[p.callResult] ?? p.callResult);
-  if (p.stool && p.stool !== '정상') subs.push(p.stool);
+  if (stoolOf(p) && stoolOf(p) !== '정상') subs.push(stoolOf(p));
   const gap = gapMin(p.at, mealsById[p.mealId]?.at);
   if (gap !== null && subs.length < 3) subs.push(`식사 후 ${fmtDuration(gap)}`);
   if (!subs.length) subs.push(pending ? '홈캠 보고 나머지를 채워 주세요' : '');
