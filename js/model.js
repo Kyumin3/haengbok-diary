@@ -16,7 +16,7 @@ export const stoolKind = (v) => (v === STOOL_SOFT || STOOL_SOFT_LEVELS.includes(
  * 정도를 나누기 전에는 '무름' 하나뿐이었고 저장값이 '약간 무름'이었다.
  * 이 시각(UTC) 전에 저장된 '약간 무름'은 예전 값이라 '중간 무름'으로 바꾼다 (db.js migrateOldStools).
  */
-export const OLD_STOOL_BEFORE = '2026-12-06T07:05:00Z';
+export const OLD_STOOL_BEFORE = '2026-12-06T07:07:30Z';
 export const AMOUNTS = ['소', '중', '대'];
 export const EATEN_AMOUNTS = ['한입/소량', '절반', '거의 전부', '전부'];
 export const PRE_STATES = ['수면 중 기상', '깬 채 혼자', '식사 직후', '산책 직후'];
