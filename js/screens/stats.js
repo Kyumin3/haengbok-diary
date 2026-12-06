@@ -79,6 +79,23 @@ export async function render(view) {
     const hourInfo = mem.hour === null
       ? '칸을 누르면 그 시간의 횟수가 보여요'
       : (() => { const h = m.hours[mem.hour]; return `<b>${String(h.h).padStart(2, '0')}시</b> · 응가 ${h.poops}회 · 식분 ${h.eaten}회${h.poops ? ` (${pct(h.eaten / h.poops)})` : ''}`; })();
+    // 고른 시간을 10분 단위 6칸 막대로 펼친다 (아래 코랄 = 식분, 위 민트 = 응가만)
+    const slotChart = mem.hour === null ? '' : (() => {
+      const h = m.hours[mem.hour];
+      const max = Math.max(1, ...h.slots.map((s) => s.poops));
+      const hh = String(h.h).padStart(2, '0');
+      return `<div class="slot-chart" aria-label="${hh}시 10분 단위 기록">
+        ${h.slots.map((s, i) => `
+          <div class="slot">
+            <div class="sv">${s.poops ? `${s.poops}회` : ''}</div>
+            <div class="st" aria-label="${hh}:${i}0부터 10분 동안 응가 ${s.poops}회 식분 ${s.eaten}회">
+              ${s.poops - s.eaten ? `<div class="sm" style="height:${(s.poops - s.eaten) / max * 100}%"></div>` : ''}
+              ${s.eaten ? `<div class="sc" style="height:${s.eaten / max * 100}%"></div>` : ''}
+            </div>
+            <div class="sl">${i * 10}~${i * 10 + 10}분</div>
+          </div>`).join('')}
+      </div>`;
+    })();
 
     view.innerHTML = `
       <div class="page-head">
@@ -109,6 +126,7 @@ export async function render(view) {
             <span><i style="background:var(--empty);border:1px solid #DDEBEB"></i>기록 없음</span>
           </div>
           <div class="heat-info">${hourInfo}</div>
+          ${slotChart}
         </section>
 
         <section class="box">

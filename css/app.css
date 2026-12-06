@@ -309,6 +309,16 @@ textarea.field { height: auto; min-height: 168px; max-height: 60vh; padding: 10p
 .legend span { display: flex; align-items: center; gap: 5px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: block; }
 .heat-info { margin-top: 8px; font-size: 12.5px; color: var(--ink-700); min-height: 18px; }
+.slot-chart { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 10px; padding: 10px 4px 0; border-top: 1px solid var(--empty); overflow: hidden; animation: slot-open .25s ease-out; }
+.slot { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.slot .sv { font-size: 11px; font-weight: 700; color: var(--ink-900); min-height: 15px; }
+.slot .st { width: 100%; max-width: 34px; height: 90px; border-radius: 6px; background: var(--empty); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+.slot .st div { width: 100%; transform-origin: bottom; animation: slot-grow .35s ease-out; }
+.slot .sm { background: var(--mint-300); }
+.slot .sc { background: var(--coral-500); }
+.slot .sl { font-size: 10.5px; color: var(--ink-500); white-space: nowrap; }
+@keyframes slot-open { from { max-height: 0; opacity: 0; } to { max-height: 160px; opacity: 1; } }
+@keyframes slot-grow { from { transform: scaleY(0); } }
 .bars { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .bar-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 76px; align-items: center; gap: 8px; }
 .bar-row .bl { font-size: 13px; }
@@ -358,7 +368,7 @@ details.box[open] summary::after { content: '접기'; }
 .bounce { animation: bounce 0.3s ease-out; }
 .paw { position: fixed; z-index: 90; pointer-events: none; font-size: 22px; will-change: transform, opacity; }
 @media (prefers-reduced-motion: reduce) {
-  .bounce { animation: none; }
+  .bounce, .slot-chart, .slot .st div { animation: none; }
   .sheet, .sheet-backdrop, .tl-card { transition: none; }
 }
 

@@ -32,11 +32,15 @@ export function computeMetrics(poops, mealsById) {
     return { n: g.length, eaten: e, rate: rate(e, g.length) };
   };
 
-  const hours = Array.from({ length: 24 }, (_, h) => ({ h, poops: 0, eaten: 0 }));
+  // 시간마다 10분 단위 6칸(slots)도 함께 센다
+  const hours = Array.from({ length: 24 }, (_, h) => ({
+    h, poops: 0, eaten: 0, slots: Array.from({ length: 6 }, () => ({ poops: 0, eaten: 0 })),
+  }));
   for (const p of poops) {
     const hr = hours[hourOf(p.at)];
-    hr.poops++;
-    if (p.eaten) hr.eaten++;
+    const sl = hr.slots[Math.min(5, Math.floor(Number(p.at.slice(14, 16)) / 10) || 0)];
+    hr.poops++; sl.poops++;
+    if (p.eaten) { hr.eaten++; sl.eaten++; }
   }
 
   return {
