@@ -1,5 +1,5 @@
 import Dexie from '../vendor/dexie.mjs';
-import { uuid, minutesBetween } from './model.js';
+import { uuid, minutesBetween, OLD_STOOL_BEFORE } from './model.js';
 
 export const db = new Dexie('haengbok');
 db.version(1).stores({
@@ -96,6 +96,21 @@ export async function savePoop(p) {
   if (rec.mealId === undefined) rec.mealId = (await prevMeal(rec.at))?.id ?? null;
   if (rec.walkId === undefined) rec.walkId = (await prevWalk(rec.at))?.id ?? null;
   return put('poops', rec);
+}
+
+/** 예전 '약간 무름'(정도 구분 전 '무름')을 '중간 무름'으로 바꾼다. 다른 폰에서 받은 예전 기록도 받을 때마다 바꾼다. */
+let migrating = false;
+export async function migrateOldStools() {
+  if (migrating) return;
+  migrating = true;
+  try {
+    const rows = await db.poops.filter((r) => alive(r) && (
+      (r.stool === '약간 무름' && r.updatedAt < OLD_STOOL_BEFORE) || r.stool === '살짝 무름' // 잠깐 배포됐던 v15의 이름
+    )).toArray();
+    for (const r of rows) await put('poops', { ...r, stool: r.stool === '살짝 무름' ? '약간 무름' : '중간 무름' });
+  } finally {
+    migrating = false;
+  }
 }
 
 export async function lastMeal() {

@@ -5,7 +5,7 @@ import * as stats from './screens/stats.js';
 import * as settings from './screens/settings.js';
 import * as detail from './screens/detail.js';
 import { icons } from './ui/icons.js';
-import { db } from './db.js';
+import { db, migrateOldStools } from './db.js';
 import { startSync } from './sync.js';
 import { startPush } from './push.js';
 import { openFeedAlarm } from './screens/feedAlarmSheet.js';
@@ -58,6 +58,7 @@ window.addEventListener('hashchange', () => { navDepth++; route(); });
 // 저장·삭제·가져오기 뒤 현재 화면 갱신
 let pending = false;
 window.addEventListener('data-changed', () => {
+  migrateOldStools(); // 다른 폰에서 받은 예전 기록도 바꾼다
   if (pending) return;
   pending = true;
   queueMicrotask(async () => {
@@ -94,7 +95,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (e.data?.type === 'feed-alarm') openFeedAlarm(e.data.label);
 });
 
-db.open().then(route).then(() => { startSync(); startPush(); checkFeedLink(); }).catch((e) => {
+db.open().then(migrateOldStools).then(route).then(() => { startSync(); startPush(); checkFeedLink(); }).catch((e) => {
   viewRef.innerHTML = `<div class="empty">저장소를 열 수 없어요.<br>${e.message}<br>사생활 보호 모드라면 일반 모드로 열어 주세요.</div>`;
 });
 

@@ -4,9 +4,19 @@ export const GUARDIANS = ['없음', '엄마', '아빠', '둘 다'];
 export const CALL_RESULTS = ['즉시 반응', '늦게 반응', '무반응', '해당없음'];
 export const CALL_LABEL = { '해당없음': '호출 안 함' };
 export const CALL_SUCCESS = ['즉시 반응', '늦게 반응']; // 엑셀 대시보드 B6 기준
-export const STOOLS = ['정상', '살짝 무름', '중간 무름', '많이 무름', '설사', '단단함'];
-/** 예전 기록의 '약간 무름'(화면에는 '무름'으로 보였다)은 '중간 무름'으로 본다. */
-export const stoolOf = (p) => (p.stool === '약간 무름' ? '중간 무름' : p.stool ?? null);
+export const STOOLS = ['정상', '약간 무름', '중간 무름', '많이 무름', '설사', '단단함'];
+/** 입력 화면은 '무름'을 먼저 고르고 그 아래에서 정도를 고른다. 정도를 안 고르면 '무름'으로 저장한다. */
+export const STOOL_SOFT = '무름';
+export const STOOL_SOFT_LEVELS = ['약간 무름', '중간 무름', '많이 무름'];
+export const STOOL_KINDS = ['정상', STOOL_SOFT, '설사', '단단함'];
+export const STOOL_KIND_SHORT = { '단단함': '단단' };
+export const STOOL_LEVEL_SHORT = { '약간 무름': '약간', '중간 무름': '중간', '많이 무름': '많이' };
+export const stoolKind = (v) => (v === STOOL_SOFT || STOOL_SOFT_LEVELS.includes(v) ? STOOL_SOFT : v ?? null);
+/**
+ * 정도를 나누기 전에는 '무름' 하나뿐이었고 저장값이 '약간 무름'이었다.
+ * 이 시각(UTC) 전에 저장된 '약간 무름'은 예전 값이라 '중간 무름'으로 바꾼다 (db.js migrateOldStools).
+ */
+export const OLD_STOOL_BEFORE = '2026-12-06T07:05:00Z';
 export const AMOUNTS = ['소', '중', '대'];
 export const EATEN_AMOUNTS = ['한입/소량', '절반', '거의 전부', '전부'];
 export const PRE_STATES = ['수면 중 기상', '깬 채 혼자', '식사 직후', '산책 직후'];

@@ -1,6 +1,6 @@
 // S03 상세 기록: 엑셀 22개 항목 전체 입력, 임시 기록 이어 쓰기
 import {
-  GUARDIANS, DISTANCES, DISTANCE_HINT, FIRST_ACTIONS, FIRST_ACTION_ETC, firstActionPick, CALL_RESULTS, CALL_LABEL, STOOLS, stoolOf, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
+  GUARDIANS, DISTANCES, DISTANCE_HINT, FIRST_ACTIONS, FIRST_ACTION_ETC, firstActionPick, CALL_RESULTS, CALL_LABEL, STOOL_SOFT, STOOL_SOFT_LEVELS, STOOL_KINDS, STOOL_KIND_SHORT, STOOL_LEVEL_SHORT, stoolKind, AMOUNTS, EATEN_AMOUNTS, PRE_STATES, DEFAULT_SIGNALS,
   esc, hhmm, fmtMD, gapMin, fmtDuration, minutesBetween,
 } from '../model.js';
 import { db, get, savePoop, softDelete, getSettings, setSetting, addPhoto, removePhoto, usageOf } from '../db.js';
@@ -27,7 +27,7 @@ export async function render(view, { id }) {
   const s = await getSettings();
   const state = structuredClone(orig);
   state.signals = state.signals || [];
-  state.stool = stoolOf(state);
+  state.stoolKind = stoolKind(state.stool); // 화면용, 저장할 때 뺀다
   state.firstActionPick = firstActionPick(state.firstAction); // 화면용, 저장할 때 뺀다
   let etcText = state.firstActionPick === FIRST_ACTION_ETC && state.firstAction !== FIRST_ACTION_ETC ? state.firstAction : '';
   let dirty = false;
@@ -107,7 +107,10 @@ export async function render(view, { id }) {
         <section class="sec">
           <h2 class="section-title">배변</h2>
           <div class="label">상태</div>
-          ${chips('stool', STOOLS, state.stool, { size: 'sm' })}
+          ${seg('stoolKind', STOOL_KINDS, state.stoolKind, STOOL_KIND_SHORT)}
+          ${state.stoolKind === STOOL_SOFT ? `
+            <div class="label">얼마나 물렀나요?</div>
+            ${seg('stool', STOOL_SOFT_LEVELS, state.stool, STOOL_LEVEL_SHORT)}` : ''}
           <div class="label">양</div>
           ${seg('amount', AMOUNTS, state.amount)}
         </section>
@@ -193,6 +196,9 @@ export async function render(view, { id }) {
       const pick = state.firstActionPick;
       state.firstAction = pick === FIRST_ACTION_ETC ? (etcText.trim() || FIRST_ACTION_ETC) : (pick || '');
     }
+    if (k === 'stoolKind') state.stool = state.stoolKind;
+    // 정도를 다시 눌러 풀면 '무름'만 남긴다
+    if (k === 'stool' && !state.stool && state.stoolKind === STOOL_SOFT) state.stool = STOOL_SOFT;
     if (k === 'etcText') {
       etcText = state.etcText;
       delete state.etcText;
@@ -261,7 +267,7 @@ export async function render(view, { id }) {
   const onBlur = (e) => { if (e.target.matches('[data-new-signal]') && adding) addSignal(e.target); };
 
   const save = async (status) => {
-    const { firstActionPick: _pick, ...rest } = state;
+    const { firstActionPick: _pick, stoolKind: _kind, ...rest } = state;
     const out = { ...rest, status };
     out.called = out.callResult ? out.callResult !== '해당없음' : null;
     if (!out.called) out.callSec = null;
