@@ -10,7 +10,7 @@
 - **개인 정보는 저장소에 올리지 않는다.** `firestore.rules`(실제 이메일)는 .gitignore로 빼고 `firestore.rules.example`만 올린다. 기록 데이터(`seed/`, `*.json`)도 올리지 않는다. `js/firebase-config.js`의 값은 공개해도 되는 값이라 올린다.
 
 ## 구조와 데이터 흐름
-- `index.html` → `js/app.js` 해시 라우터(`#/`, `#/log`, `#/stats`, `#/settings`, `#/poop/:id`).
+- `index.html` → `js/app.js` 해시 라우터(`#/`, `#/log`, `#/stats`, `#/ai`, `#/settings`, `#/poop/:id`).
 - 화면 모듈(`js/screens/*.js`)은 `render(view, params)`를 내보내고 `{ onData, cleanup }`을 돌려준다. 화면은 HTML 문자열로 그리고, 사용자 값은 반드시 `esc()`로 감싼다.
 - 입력 UI는 `js/ui/controls.js`의 `chips`·`seg`·`sw`·스테퍼를 쓰고 `data-k`/`data-v`로 상태 객체에 연결한다.
 - 선택지·문구 상수는 `js/model.js`(예: `GUARDIANS`, `DISTANCES`)에 모은다. 계산은 DB를 모르는 순수 함수로 `js/metrics.js`에 둔다.
@@ -18,6 +18,7 @@
 - `js/sync.js`가 뒤에서 outbox를 올리고 `serverAt` 이후 바뀐 문서만 받는다. 충돌은 `updatedAt`이 늦은 쪽이 남는다. 기록은 필드 단위로 거르지 않고 통째로 오가므로, 기록에 새 필드를 넣어도 동기화 코드는 고칠 필요가 없다.
 - 급여 알림: `js/push.js`가 `data-changed` 때 오늘 식사로 `nextFeeding()`(`model.js`)을 계산해 Worker `/schedule`에 보낸다. Worker는 그 시각에 Durable Object alarm으로 푸시를 보낸다. 다시 알림(`SNOOZE_MIN`)을 바꾸면 `sw.js`의 같은 상수도 바꾼다. `push-worker/worker.js`를 고치면 `npx wrangler deploy`로 따로 배포한다.
 - 산책 알림: 산책 시작은 `ongoing: true`인 산책 기록을 바로 저장하고(두 폰이 같이 봄), 끝낼 때 `endAt`·`minutes`를 채운다. `js/push.js`의 `syncWalkPush()`가 Worker `/walk`에 시작·끝을 알리고, Worker는 급여 알림과 같은 Durable Object 알람 하나를 더 이른 쪽으로 맞춘다(`arm`). 알림 상한(`WALK_ALARM_CAP_MIN`)을 바꾸면 Worker의 `WALK_CAP_MAX_MIN`도 확인한다.
+- AI 탭(`screens/ai.js`): 앱은 AI를 부르지 않는다(비용 0원). `askText.js`(순수 함수)가 마지막 AI 일기의 `dataTo` 뒤로 생긴 기록(과 그 일기의 `madeAt` 뒤에 고친 예전 기록)만 글로 뽑으면 사용자가 복사해 AI 앱에 묻고, 받은 답을 붙여넣어 `aiNotes`(AI 일기)에 저장한다. 기록에 필드를 추가하면 `askText.js`의 `poopLine`에도 넣는다. 답 끝의 '진행 노트'는 떼어 두었다가 다음 글에 넣는다. 화면 문구에는 특정 AI 이름을 쓰지 않고 'AI'로 쓴다. `aiNotes`는 `SYNC_STORES`로만 동기화하고 중복 찾기·백업·엑셀(`STORES`)에는 넣지 않는다. Firestore 규칙에도 `aiNotes`가 있어야 한다.
 - 두 폰이 공유할 설정은 `SHARED_SETTINGS`에 넣는다(`shared/settings` 문서). 역할·마지막 백업처럼 폰마다 다른 값은 넣지 않는다.
 
 ## 기능을 바꿀 때 체크리스트

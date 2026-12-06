@@ -1,7 +1,8 @@
-// 해시 라우터: #/ 홈, #/log 기록, #/stats 통계, #/settings 설정, #/poop/:id 상세
+// 해시 라우터: #/ 홈, #/log 기록, #/stats 통계, #/ai AI, #/settings 설정, #/poop/:id 상세
 import * as home from './screens/home.js';
 import * as timeline from './screens/timeline.js';
 import * as stats from './screens/stats.js';
+import * as ai from './screens/ai.js';
 import * as settings from './screens/settings.js';
 import * as detail from './screens/detail.js';
 import { icons } from './ui/icons.js';
@@ -11,7 +12,7 @@ import { startPush } from './push.js';
 import { openFeedAlarm } from './screens/feedAlarmSheet.js';
 
 const TABS = [
-  ['', '홈', icons.home], ['log', '기록', icons.list], ['stats', '통계', icons.stats], ['settings', '설정', icons.gear],
+  ['', '홈', icons.home], ['log', '기록', icons.list], ['stats', '통계', icons.stats], ['ai', 'AI', icons.ai], ['settings', '설정', icons.gear],
 ];
 
 const app = document.getElementById('app');
@@ -37,7 +38,7 @@ async function route() {
   if (current?.cleanup) current.cleanup();
   current = null;
 
-  const screen = { '': home, log: timeline, stats, settings, poop: detail }[r.name] || home;
+  const screen = { '': home, log: timeline, stats, ai, settings, poop: detail }[r.name] || home;
   const isDetail = screen === detail;
   app.classList.toggle('no-tabbar', isDetail);
   tabbar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === (screen === home ? '' : r.name)));

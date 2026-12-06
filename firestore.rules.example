@@ -11,7 +11,7 @@ service cloud.firestore {
 
     match /{store}/{id} {
       allow read, write: if allowed()
-        && store in ['poops', 'meals', 'walks', 'photos', 'shared'];
+        && store in ['poops', 'meals', 'walks', 'aiNotes', 'photos', 'shared'];
     }
   }
 }

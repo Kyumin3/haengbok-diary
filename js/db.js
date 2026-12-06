@@ -13,8 +13,14 @@ db.version(2).stores({
   photos: 'id',
   outbox: 'key',
 });
+// v3: AI 일기 (AI에게 물어본 질문과 받은 답)
+db.version(3).stores({
+  aiNotes: 'id, at, updatedAt',
+});
 
 export const STORES = ['poops', 'meals', 'walks'];
+/** 서버와 주고받는 기록. AI 일기는 중복 찾기·백업·엑셀에는 넣지 않아 STORES와 따로 둔다. */
+export const SYNC_STORES = [...STORES, 'aiNotes'];
 /** 두 폰이 같이 쓰는 설정. 역할·마지막 백업 같은 건 폰마다 다르다. */
 export const SHARED_SETTINGS = ['dogName', 'photo', 'customSignals', 'dupesIgnored', 'walkAlarmEvery'];
 const stamp = () => new Date().toISOString();
@@ -24,7 +30,7 @@ const alive = (r) => !r.deleted;
 export function notifyChange() { window.dispatchEvent(new CustomEvent('data-changed')); }
 
 /* ---------- 동기화 대기열 ---------- */
-/** kind: poops|meals|walks|photos|shared. 같은 key는 마지막 요청만 남는다. */
+/** kind: poops|meals|walks|aiNotes|photos|shared. 같은 key는 마지막 요청만 남는다. */
 export async function enqueue(kind, id, extra = {}) {
   await db.outbox.put({ key: `${kind}/${id}`, kind, id, ...extra, queuedAt: stamp() });
   window.dispatchEvent(new CustomEvent('outbox-changed'));
@@ -35,6 +41,7 @@ const SETTING_DEFAULTS = {
   dogName: '행복이', role: null, photo: null, lastBackupAt: null,
   customSignals: [], dupesIgnored: [], lastMealGrams: 22, lastProbiotic: false, lastWalkMinutes: 30, lastWalkKind: '산책',
   walkAlarmEvery: 10, walkPushSkipOthers: false,
+  aiDraft: null, // AI 탭에서 만든 데이터·쓰던 답 (이 폰에만)
   usage: null, // { photoBytes, photoCount, recordBytes, checkedAt }
 };
 export async function getSettings() {
@@ -163,7 +170,7 @@ export const WARN_RATIO = 0.9;
 /** Firestore에 올라간 기록이 차지하는 양을 이 폰의 사본으로 어림한다 (인덱스 몫 포함). */
 export async function estimateRecordBytes() {
   let total = 0;
-  for (const s of STORES) {
+  for (const s of SYNC_STORES) {
     await db[s].each((r) => {
       const { photoThumb, ...rest } = r;
       total += JSON.stringify(rest).length * 2 + (photoThumb?.length || 0) + 200;

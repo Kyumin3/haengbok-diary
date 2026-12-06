@@ -4,7 +4,7 @@
 // - 받기: serverAt(서버 시각)이 마지막으로 받은 시각 이후인 문서만 구독한다 → 읽기 횟수 최소화.
 // - 충돌: updatedAt이 더 늦은 쪽이 남는다.
 import { firebaseConfig } from './firebase-config.js';
-import { db, STORES, SHARED_SETTINGS, enqueue, notifyChange, getSetting, estimateRecordBytes } from './db.js';
+import { db, SYNC_STORES, SHARED_SETTINGS, enqueue, notifyChange, getSetting, estimateRecordBytes } from './db.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/10.14.1';
 const BATCH_MAX = 400;
@@ -88,7 +88,7 @@ function stopListeners() { unsubs.forEach((u) => u()); unsubs = []; }
 
 async function startListeners() {
   const seeded = (await getSetting('syncSeeded')) || {};
-  for (const store of STORES) {
+  for (const store of SYNC_STORES) {
     const since = (await getSetting(`pull:${store}`)) || 0;
     const q = F.query(F.collection(fs, store), F.where('serverAt', '>=', F.Timestamp.fromMillis(since)), F.orderBy('serverAt'));
     let first = true;
@@ -181,8 +181,11 @@ export async function flush() {
       flushAgain = false;
       const items = (await db.outbox.toArray()).sort((a, b) => (a.queuedAt < b.queuedAt ? -1 : 1));
       const photos = items.filter((i) => i.kind === 'photos');
-      const others = items.filter((i) => i.kind !== 'photos');
+      // AI 일기는 따로 올린다: 서버 규칙에 aiNotes를 아직 안 넣었어도 다른 기록은 올라가게
+      const ai = items.filter((i) => i.kind === 'aiNotes');
+      const others = items.filter((i) => i.kind !== 'photos' && i.kind !== 'aiNotes');
       for (let i = 0; i < others.length; i += BATCH_MAX) await pushBatch(others.slice(i, i + BATCH_MAX));
+      for (let i = 0; i < ai.length; i += BATCH_MAX) await pushBatch(ai.slice(i, i + BATCH_MAX));
       for (const p of photos) await pushPhoto(p);
       if (photos.length) scheduleUsage(3000);
     } while (flushAgain);
@@ -213,7 +216,7 @@ async function pushBatch(items) {
       const s = {};
       for (const k of SHARED_SETTINGS) s[k] = (await db.settings.get(k))?.value ?? null;
       batch.set(F.doc(fs, 'shared', 'settings'), { ...s, updatedAt: (await getSetting('sharedUpdatedAt')) || new Date().toISOString(), serverAt });
-    } else if (STORES.includes(it.kind)) {
+    } else if (SYNC_STORES.includes(it.kind)) {
       const rec = await db[it.kind].get(it.id);
       if (rec) batch.set(F.doc(fs, it.kind, it.id), { ...rec, serverAt });
     }

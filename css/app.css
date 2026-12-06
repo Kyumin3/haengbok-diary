@@ -40,7 +40,7 @@ a { color: inherit; text-decoration: none; }
   height: calc(var(--tabbar-h) + var(--safe-bottom));
   padding: 8px 8px calc(8px + var(--safe-bottom));
   background: var(--white); border-top: 1px solid var(--line-soft);
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 #app.no-tabbar .tabbar { display: none; }
 .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--ink-500); }
@@ -411,3 +411,24 @@ button.banner { font: inherit; font-size: 13px; cursor: pointer; }
 .dupe-col dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; font-size: 12.5px; }
 .dupe-col dt { color: var(--ink-500); }
 .dupe-col dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ===== AI ===== */
+.ai-qs { display: flex; flex-direction: column; gap: 6px; }
+.ai-q { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--white); font-size: 14px; line-height: 1.45; }
+.ai-q.on { border: 2px solid var(--teal-600); background: var(--mint-100); font-weight: 700; padding: 9.5px 11.5px; }
+.ai-preview { min-height: 220px; font-size: 13px; margin-top: 8px; }
+details.ai-sent summary { font-size: 13.5px; font-weight: 700; color: var(--teal-600); cursor: pointer; }
+.ai-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.65; color: var(--ink-900); }
+details.ai-sent .ai-text { font-size: 12.5px; color: var(--ink-700); margin-top: 8px; }
+.ai-card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; background: var(--white); border-radius: 18px; padding: 12px 14px; }
+.ai-meta { font-size: 12px; color: var(--ink-500); }
+.ai-q-line { font-size: 13px; color: var(--teal-600); font-weight: 600; }
+.ai-tabs button { height: 40px; font-size: 14.5px; }
+.ai-card { gap: 6px; padding: 14px 16px; }
+/* 목록에서도 답을 길게 보여 준다 (넘치면 아래를 흐리게 자르고 '전체 보기') */
+.ai-clip { max-height: 22em; overflow: hidden; }
+.ai-clip.long { -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+.ai-memo { font-size: 13px; color: var(--ink-700); background: var(--mint-50); border-radius: 10px; padding: 6px 10px; }
+.ai-more { font-size: 13px; font-weight: 700; color: var(--teal-600); }
+textarea.field.ai-answer { min-height: 50vh; max-height: none; }
+.stack[hidden] { display: none; }
