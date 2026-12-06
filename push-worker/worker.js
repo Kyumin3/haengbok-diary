@@ -1,5 +1,7 @@
-// 행복이 응가일기 급여 알림 서버 (Cloudflare Workers 무료 플랜 + Durable Object 하나)
+// 행복이 응가일기 급여·산책 알림 서버 (Cloudflare Workers 무료 플랜 + Durable Object 하나)
 // - 앱이 다음 급여 시각을 보내면 저장해 두고, 그 시각에 알림 켠 폰 모두에 Web Push를 보낸다.
+// - 산책을 시작하면 주기마다 '산책 시작한 지 N분 지났어요'를 보낸다. 상대방 산책을 끈 폰에는 보내지 않는다.
+// - Durable Object 알람은 하나뿐이라, 급여·산책 중 더 이른 시각으로 맞춘다 (arm).
 // - 앱 요청은 Firebase ID 토큰으로 확인한다 (프로젝트 ID + ALLOWED_EMAILS).
 // - 알림창 '10분 뒤' 버튼(서비스 워커)은 로그인이 없으므로 폰마다 발급한 deviceKey로 확인한다.
 // - Web Push(VAPID ES256 + RFC 8291 aes128gcm)는 라이브러리 없이 WebCrypto로 만든다.
@@ -28,6 +30,18 @@ function concat(...parts) {
   return out;
 }
 const SNOOZE_MAX_MIN = 180;
+const WALK_CAP_MAX_MIN = 240; // 앱의 WALK_ALARM_CAP_MIN(120)보다 크게 받아 준다
+const WALK_ENDED_KEEP = 30;
+
+/** 산책 알림을 보낼 분 목록 중 after(분)보다 뒤인 첫 값. 주기 알림 뒤 상한(cap)에 마지막 알림 */
+function nextWalkMin(walk, after) {
+  if (walk.every > 0) {
+    const k = Math.floor(after / walk.every) + 1;
+    if (k * walk.every < walk.cap) return k * walk.every;
+  }
+  return walk.cap > after ? walk.cap : null;
+}
+const fmtMin = (m) => (m % 60 === 0 ? `${m / 60}시간` : m > 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`);
 
 /* ---------- Firebase ID 토큰 확인 ---------- */
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -127,19 +141,22 @@ async function sendPush(subscription, data, env) {
 
 /* ---------- 집 한 곳의 상태: 구독 목록, 다음 알림 ----------
  * storage: subs { [deviceId]: { subscription, deviceKey, label, at } }, api(이 Worker 주소),
- *          rev(마지막으로 반영한 식사 변경 시각), sched { dueAt, msg }, lastMsg
+ *          rev(마지막으로 반영한 식사 변경 시각), sched { dueAt, msg }, lastMsg,
+ *          walk { id, startAt, every, cap, startedBy, dogName, sentMin, nextAt }, walkEnded [id...]
+ *          subs[deviceId].skipOthersWalk: 다른 폰이 시작한 산책 알림을 받지 않음
  */
 export class Household extends DurableObject {
   async subs() { return (await this.ctx.storage.get('subs')) || {}; }
 
-  async subscribe(deviceId, subscription, label, api) {
+  async subscribe(deviceId, subscription, label, api, skipOthersWalk) {
     if (!deviceId || !subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
       throw new HttpError(400, '구독 정보가 없어요');
     }
     const subs = await this.subs();
     for (const [id, s] of Object.entries(subs)) if (id !== deviceId && s.subscription.endpoint === subscription.endpoint) delete subs[id];
     const deviceKey = subs[deviceId]?.deviceKey || b64u.enc(crypto.getRandomValues(new Uint8Array(24)));
-    subs[deviceId] = { subscription, deviceKey, label: label || null, at: Date.now() };
+    const skip = typeof skipOthersWalk === 'boolean' ? skipOthersWalk : !!subs[deviceId]?.skipOthersWalk;
+    subs[deviceId] = { subscription, deviceKey, label: label || null, at: Date.now(), skipOthersWalk: skip };
     await this.ctx.storage.put({ subs, api });
     return { ok: true };
   }
@@ -149,6 +166,50 @@ export class Household extends DurableObject {
     delete subs[deviceId];
     await this.ctx.storage.put('subs', subs);
     return { ok: true };
+  }
+
+  async prefs(deviceId, { skipOthersWalk }) {
+    const subs = await this.subs();
+    if (!subs[deviceId]) throw new HttpError(400, '이 폰은 아직 알림이 켜져 있지 않아요');
+    subs[deviceId].skipOthersWalk = !!skipOthersWalk;
+    await this.ctx.storage.put('subs', subs);
+    return { ok: true };
+  }
+
+  /** 급여·산책 중 더 이른 시각으로 알람을 맞춘다 */
+  async arm() {
+    const sched = await this.ctx.storage.get('sched');
+    const walk = await this.ctx.storage.get('walk');
+    const due = [sched?.dueAt, walk?.nextAt].filter((x) => typeof x === 'number');
+    if (due.length) await this.ctx.storage.setAlarm(Math.min(...due));
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  /** 산책 시작·수정({ walk }) 또는 끝({ end: id }) */
+  async walk({ walk, end }) {
+    const ended = (await this.ctx.storage.get('walkEnded')) || [];
+    const cur = await this.ctx.storage.get('walk');
+    if (end) {
+      if (!ended.includes(end)) await this.ctx.storage.put('walkEnded', [...ended, end].slice(-WALK_ENDED_KEEP));
+      if (cur?.id === end) await this.ctx.storage.delete('walk');
+      await this.arm();
+      return { ok: true, walk: null };
+    }
+    if (!walk || typeof walk.id !== 'string' || !Number.isFinite(walk.startAt)) throw new HttpError(400, '산책 정보가 없어요');
+    if (ended.includes(walk.id)) return { ok: true, ignored: true };
+    const every = Math.max(0, Math.min(60, Math.round(Number(walk.every) || 0)));
+    const cap = Math.max(10, Math.min(WALK_CAP_MAX_MIN, Math.round(Number(walk.cap) || 120)));
+    const elapsed = Math.floor((Date.now() - walk.startAt) / 60000);
+    // 지나간 알림은 다시 보내지 않는다 (시작 시각을 앞당겨 고친 경우 등)
+    const sentMin = Math.max(cur?.id === walk.id ? cur.sentMin : 0, elapsed);
+    const next = { id: walk.id, startAt: walk.startAt, every, cap, dogName: String(walk.dogName || '행복이').slice(0, 20),
+      startedBy: (cur?.id === walk.id ? cur.startedBy : null) || walk.startedBy || null, sentMin };
+    const m = nextWalkMin(next, sentMin);
+    if (m === null) { await this.ctx.storage.delete('walk'); await this.arm(); return { ok: true, walk: null }; }
+    next.nextAt = walk.startAt + m * 60000;
+    await this.ctx.storage.put('walk', next);
+    await this.arm();
+    return { ok: true, walk: { nextAt: next.nextAt } };
   }
 
   async checkDevice(deviceId, deviceKey) {
@@ -163,12 +224,12 @@ export class Household extends DurableObject {
     await this.ctx.storage.put('rev', rev);
     if (!dueAt || dueAt <= Date.now()) {
       await this.ctx.storage.delete('sched');
-      await this.ctx.storage.deleteAlarm();
+      await this.arm();
       return { ok: true, sched: null };
     }
     const sched = { dueAt, msg: { title, body, label, tag: 'feed' } };
     await this.ctx.storage.put('sched', sched);
-    await this.ctx.storage.setAlarm(dueAt);
+    await this.arm();
     return { ok: true, sched: { dueAt, label } };
   }
 
@@ -179,7 +240,7 @@ export class Household extends DurableObject {
     const msg = { ...base, body: `${minutes}분 전에 미룬 알림이에요 · ${base.label || '급여'} 시간이에요` };
     const dueAt = Date.now() + minutes * 60000;
     await this.ctx.storage.put('sched', { dueAt, msg });
-    await this.ctx.storage.setAlarm(dueAt);
+    await this.arm();
     return { ok: true, sched: { dueAt, label: msg.label } };
   }
 
@@ -202,21 +263,46 @@ export class Household extends DurableObject {
     return { ok: true };
   }
 
-  async alarm() {
-    const sched = await this.ctx.storage.get('sched');
-    if (!sched) return;
-    if (sched.dueAt > Date.now() + 1000) { await this.ctx.storage.setAlarm(sched.dueAt); return; }
-    await this.ctx.storage.delete('sched');
-    await this.ctx.storage.put('lastMsg', sched.msg);
+  /** 알림 켠 폰 모두에 보낸다. skip(id, s)가 참인 폰은 뺀다 */
+  async pushAll(msg, skip = () => false) {
     const subs = await this.subs();
     let gone = false;
     for (const [id, s] of Object.entries(subs)) {
+      if (skip(id, s)) continue;
       try {
-        const st = await this.pushTo(id, s, sched.msg);
+        const st = await this.pushTo(id, s, msg);
         if (st === 404 || st === 410) { delete subs[id]; gone = true; }
       } catch (e) { console.log('push error', id, e?.message); }
     }
     if (gone) await this.ctx.storage.put('subs', subs);
+  }
+
+  async alarm() {
+    const soon = Date.now() + 1000;
+    const sched = await this.ctx.storage.get('sched');
+    if (sched && sched.dueAt <= soon) {
+      await this.ctx.storage.delete('sched');
+      await this.ctx.storage.put('lastMsg', sched.msg);
+      await this.pushAll(sched.msg);
+    }
+    const walk = await this.ctx.storage.get('walk');
+    if (walk?.nextAt && walk.nextAt <= soon) {
+      const m = Math.round((walk.nextAt - walk.startAt) / 60000);
+      const last = m >= walk.cap;
+      const msg = {
+        title: `${walk.dogName} 산책 중 🐾`,
+        body: last
+          ? `산책 시작한 지 ${fmtMin(m)} 지났어요. 산책이 끝났으면 앱에서 '산책 끝'을 눌러 주세요`
+          : `산책 시작한 지 ${fmtMin(m)} 지났어요`,
+        label: '산책', tag: 'walk',
+      };
+      // 다음 알림을 먼저 저장해 두어, 보내는 중에 오류가 나도 같은 알림을 두 번 보내지 않는다
+      const n = last ? null : nextWalkMin(walk, m);
+      if (n === null) await this.ctx.storage.delete('walk');
+      else await this.ctx.storage.put('walk', { ...walk, sentMin: m, nextAt: walk.startAt + n * 60000 });
+      await this.pushAll(msg, (id, s) => s.skipOthersWalk && walk.startedBy && id !== walk.startedBy);
+    }
+    await this.arm();
   }
 }
 
@@ -254,7 +340,9 @@ export default {
 
       await verifyFirebase(req, env);
       switch (url.pathname) {
-        case '/subscribe': return reply(await home.subscribe(b.deviceId, b.subscription, b.label, url.origin));
+        case '/subscribe': return reply(await home.subscribe(b.deviceId, b.subscription, b.label, url.origin, b.skipOthersWalk));
+        case '/prefs': return reply(await home.prefs(b.deviceId, b));
+        case '/walk': return reply(await home.walk(b));
         case '/unsubscribe': return reply(await home.unsubscribe(b.deviceId));
         case '/schedule': return reply(await home.schedule(b));
         case '/snooze': return reply(await home.snooze(Number(b.minutes), b.label));

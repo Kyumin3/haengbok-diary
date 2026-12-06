@@ -35,7 +35,7 @@ export function mealCard(m) {
 
 export function walkCard(w) {
   return `<button type="button" class="tl-card minor" data-id="${w.id}" data-store="walks">
-    <div class="time">${hhmm(w.at)}</div><div class="title">${esc(w.kind || '산책')}${w.minutes ? ` ${w.minutes}분` : ''}</div>
+    <div class="time">${hhmm(w.at)}</div><div class="title">${w.ongoing ? `${esc(w.kind || '산책')} 중이에요` : `${esc(w.kind || '산책')}${w.minutes ? ` ${w.minutes}분` : ''}`}</div>
   </button>`;
 }
 

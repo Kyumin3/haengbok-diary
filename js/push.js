@@ -4,9 +4,9 @@
 //   알림을 켜지 않은 폰도 로그인해 있으면 식사 변경은 보낸다 (다른 폰이 알림을 받으므로).
 // - 같은 날 식사 변경 중 가장 나중 것(rev)만 서버에 남는다 → 오프라인이던 폰이 옛 일정으로 덮어쓰지 못한다.
 import { PUSH_WORKER_URL, VAPID_PUBLIC_KEY } from './push-config.js';
-import { db, getSetting, setSetting } from './db.js';
+import { db, getSetting, setSetting, ongoingWalk } from './db.js';
 import { status as sync, idToken } from './sync.js';
-import { nextFeeding, nowISO, todayKey, addDays, parseAt, hhmm, uuid } from './model.js';
+import { nextFeeding, nowISO, todayKey, addDays, parseAt, hhmm, uuid, WALK_ALARM_CAP_MIN } from './model.js';
 
 export const pushConfigured = () => !!(PUSH_WORKER_URL && VAPID_PUBLIC_KEY);
 const online = () => navigator.onLine !== false;
@@ -18,7 +18,7 @@ export function pushEnv() {
   return { ios, standalone, supported, permission: supported ? Notification.permission : 'unsupported' };
 }
 
-async function deviceId() {
+export async function deviceId() {
   let id = await getSetting('pushDeviceId');
   if (!id) { id = uuid(); await setSetting('pushDeviceId', id); }
   return id;
@@ -69,9 +69,10 @@ export async function enablePush() {
   const reg = await registration();
   const sub = (await reg.pushManager.getSubscription())
     || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC_KEY) });
-  await api('/subscribe', { subscription: sub.toJSON(), label: await getSetting('role') });
+  await api('/subscribe', { subscription: sub.toJSON(), label: await getSetting('role'), skipOthersWalk: !!(await getSetting('walkPushSkipOthers')) });
   await setSetting('pushOn', true);
   await syncFeedSchedule(true);
+  await syncWalkPush(true);
 }
 
 export async function disablePush() {
@@ -88,6 +89,67 @@ export const isPushOn = () => getSetting('pushOn');
 export const pushStatus = () => api('/status');
 export const testPush = () => api('/test');
 export const snooze = (minutes) => api('/snooze', { minutes });
+
+/** 상대방이 시작한 산책 알림을 이 폰에서 받지 않기 (급여 알림과 별개) */
+export async function setWalkSkipOthers(on) {
+  await api('/prefs', { skipOthersWalk: !!on });
+  await setSetting('walkPushSkipOthers', !!on);
+}
+
+/* ---------- 산책 타이머 알림을 서버에 알리기 ----------
+ * 진행 중인 산책이 있으면 { walk }를, 이 폰이 알고 있던 산책이 끝났거나 지워졌으면 { end: id }를 보낸다.
+ * 서버는 한 번 끝난 산책 id는 다시 시작하지 않으므로, 늦게 동기화된 폰이 끝난 산책을 되살리지 못한다.
+ * 산책 기록을 받은 폰 모두가 보내지만, 같은 내용이면 서버는 덮어쓰기만 한다.
+ */
+let walkBusy = false, walkAgain = false;
+export async function syncWalkPush(force = false) {
+  if (!pushConfigured() || !sync.user) return;
+  if (!online()) return setSetting('walkPushPending', true);
+  if (walkBusy) { walkAgain = true; return; }
+  walkBusy = true;
+  try {
+    const w = await ongoingWalk();
+    const sent = (await getSetting('walkPushSent')) || null; // { id, sig }
+    const ends = new Set((await getSetting('walkPushEnds')) || []);
+    if (sent && sent.id !== w?.id) ends.add(sent.id);
+    for (const id of ends) {
+      await api('/walk', { end: id });
+      ends.delete(id);
+      await setSetting('walkPushEnds', [...ends]);
+      if (sent?.id === id) await setSetting('walkPushSent', null);
+    }
+    if (w) {
+      const body = {
+        walk: {
+          id: w.id,
+          startAt: parseAt(w.at).getTime(),
+          every: Number(await getSetting('walkAlarmEvery')) || 0,
+          cap: WALK_ALARM_CAP_MIN,
+          startedBy: w.startedBy || null,
+          dogName: (await getSetting('dogName')) || '행복이',
+        },
+      };
+      const sig = JSON.stringify(body);
+      if (force || sig !== sent?.sig) {
+        await api('/walk', body);
+        await setSetting('walkPushSent', { id: w.id, sig });
+      }
+    }
+    await setSetting('walkPushPending', false);
+  } catch {
+    await setSetting('walkPushPending', true);
+  } finally {
+    walkBusy = false;
+    if (walkAgain) { walkAgain = false; syncWalkPush(); }
+  }
+}
+
+/** 이 폰에서 산책을 끝내거나 지웠을 때: 서버 알림을 꼭 멈추도록 끝낸 id를 남겨 둔다 */
+export async function markWalkEnded(id) {
+  const ends = new Set((await getSetting('walkPushEnds')) || []);
+  ends.add(id);
+  await setSetting('walkPushEnds', [...ends]);
+}
 
 /* ---------- 다음 급여 시각을 서버에 알리기 ---------- */
 async function todayMeals() {
@@ -129,7 +191,7 @@ export async function syncFeedSchedule(force = false) {
 }
 
 let timer;
-const later = (ms = 1500) => { clearTimeout(timer); timer = setTimeout(() => syncFeedSchedule(), ms); };
+const later = (ms = 1500) => { clearTimeout(timer); timer = setTimeout(() => { syncFeedSchedule(); syncWalkPush(); }, ms); };
 
 export function startPush() {
   if (!pushConfigured()) return;
@@ -138,6 +200,6 @@ export function startPush() {
   window.addEventListener('online', () => later(500));
   window.addEventListener('sync-status', () => { if (sync.user) later(); });
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible' && (await getSetting('feedPushPending'))) later(500);
+    if (document.visibilityState === 'visible' && ((await getSetting('feedPushPending')) || (await getSetting('walkPushPending')))) later(500);
   });
 }

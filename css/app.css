@@ -152,6 +152,19 @@ textarea.field { height: auto; min-height: 168px; max-height: 60vh; padding: 10p
 }
 .btn-mini svg { width: 18px; height: 18px; fill: none; stroke: var(--teal-600); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
+.btn-mini.on { background: var(--mint-100); border-color: var(--teal-600); color: var(--teal-600); }
+.walk-live {
+  background: var(--mint-100); border: 1.5px solid var(--teal-600); border-radius: 18px;
+  padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 12px;
+}
+.walk-live .paw-dot { font-size: 20px; animation: walk-pulse 1.6s ease-in-out infinite; }
+.walk-live .t { font-size: 15px; }
+.walk-live .t b { color: var(--teal-600); }
+.walk-live .s { font-size: 12px; color: var(--ink-500); margin-top: 1px; }
+@keyframes walk-pulse { 50% { transform: scale(1.15); } }
+.sheet .walk-start { height: 64px; font-size: 18px; }
+.sheet .link-btn { align-self: center; font-size: 14px; color: var(--teal-600); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 6px 10px; }
+.sheet .walk-dur { font-size: 13px; color: var(--ink-700); margin-top: 6px; }
 .pending-card {
   margin: 12px 20px 0; background: var(--white); border: 1.5px dashed var(--coral-500); border-radius: 18px;
   padding: 12px 16px; display: flex; align-items: center; gap: 12px; text-align: left; width: calc(100% - 40px);
@@ -372,7 +385,7 @@ details.box[open] summary::after { content: '접기'; }
 .bounce { animation: bounce 0.3s ease-out; }
 .paw { position: fixed; z-index: 90; pointer-events: none; font-size: 22px; will-change: transform, opacity; }
 @media (prefers-reduced-motion: reduce) {
-  .bounce, .slot-chart, .slot .st div { animation: none; }
+  .bounce, .slot-chart, .slot .st div, .walk-live .paw-dot { animation: none; }
   .sheet, .sheet-backdrop, .tl-card { transition: none; }
 }
 

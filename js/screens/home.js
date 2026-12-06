@@ -1,6 +1,6 @@
 // S01 홈
 import { todayKey, addDays, fmtDayLong, hhmm, minutesBetween, nowISO, fmtDuration, esc, CALL_SUCCESS } from '../model.js';
-import { list, listAll, lastMeal, getSettings, get, usageOf, WARN_RATIO } from '../db.js';
+import { list, listAll, lastMeal, getSettings, get, usageOf, WARN_RATIO, ongoingWalk } from '../db.js';
 import { mixedCards } from '../ui/cards.js';
 import { icons } from '../ui/icons.js';
 import { ui, bounce, toast } from '../ui/feedback.js';
@@ -14,8 +14,8 @@ export const FACE = 'assets/haengbok-face.png';
 export async function render(view) {
   const today = todayKey();
   const tomorrow = addDays(today, 1);
-  const [s, poops, meals, walks, last, allPoops] = await Promise.all([
-    getSettings(), list('poops', today, tomorrow), list('meals', today, tomorrow), list('walks', today, tomorrow), lastMeal(), listAll('poops'),
+  const [s, poops, meals, walks, last, allPoops, walking] = await Promise.all([
+    getSettings(), list('poops', today, tomorrow), list('meals', today, tomorrow), list('walks', today, tomorrow), lastMeal(), listAll('poops'), ongoingWalk(),
   ]);
   const pending = allPoops.filter((p) => p.status !== '완료').sort((a, b) => (a.at < b.at ? 1 : -1));
   const eatenToday = poops.filter((p) => p.eaten).length;
@@ -26,6 +26,7 @@ export async function render(view) {
   const mealsById = Object.fromEntries(meals.map((m) => [m.id, m]));
   for (const p of poops) if (p.mealId && !mealsById[p.mealId]) { const m = await get('meals', p.mealId); if (m) mealsById[m.id] = m; }
 
+  const walkFor = () => (walking ? fmtDuration(minutesBetween(walking.at, nowISO())) : '');
   const sinceMeal = () => (last ? `마지막 식사 ${hhmm(last.at)} · <b>${fmtDuration(minutesBetween(last.at, nowISO()))} 지남</b>` : '식사를 기록하면 경과 시간이 보여요');
 
   const backupDays = s.lastBackupAt ? (Date.now() - new Date(s.lastBackupAt)) / 86400000 : Infinity;
@@ -62,8 +63,17 @@ export async function render(view) {
       <button type="button" class="btn-record" data-act="poop">${icons.plus}응가 기록하기</button>
       <div class="grid2">
         <button type="button" class="btn-mini" data-act="meal">${icons.meal}식사</button>
-        <button type="button" class="btn-mini" data-act="walk">${icons.walk}산책</button>
+        <button type="button" class="btn-mini ${walking ? 'on' : ''}" data-act="walk">${icons.walk}${walking ? '산책 중' : '산책'}</button>
       </div>
+      ${walking ? `
+      <div class="walk-live" role="status">
+        <span class="paw-dot" aria-hidden="true">🐾</span>
+        <div style="flex:1;min-width:0">
+          <div class="t">산책 중 · <b id="walk-for">${walkFor()}</b></div>
+          <div class="s">${walking.at.slice(0, 10) === today ? '' : `${Number(walking.at.slice(5, 7))}/${Number(walking.at.slice(8, 10))} `}${hhmm(walking.at)}에 시작했어요</div>
+        </div>
+        <button type="button" class="btn-small" data-act="walk">산책 끝</button>
+      </div>` : ''}
     </div>
 
     ${pending.slice(0, 3).map((p) => `
@@ -99,7 +109,10 @@ export async function render(view) {
   }
 
   view.addEventListener('click', onClick);
-  const timer = setInterval(() => { const el = view.querySelector('#since'); if (el) el.innerHTML = sinceMeal(); }, 30000);
+  const timer = setInterval(() => {
+    const el = view.querySelector('#since'); if (el) el.innerHTML = sinceMeal();
+    const w = view.querySelector('#walk-for'); if (w) w.textContent = walkFor();
+  }, 30000);
 
   async function onClick(e) {
     const act = e.target.closest('[data-act]')?.dataset.act;

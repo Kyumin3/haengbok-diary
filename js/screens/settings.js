@@ -1,6 +1,6 @@
-// S06 설정: 이름·사진, 내 역할, 동기화(로그인), 급여 알림, 사진 저장 공간, JSON 백업 내보내기·가져오기
-import { ROLES, esc, todayKey, addDays, fmtDayLong, toLocalISO, dayKey, hhmm } from '../model.js';
-import { pushConfigured, pushEnv, enablePush, disablePush, pushStatus, testPush } from '../push.js';
+// S06 설정: 이름·사진, 내 역할, 동기화(로그인), 급여 알림, 산책 알림, 사진 저장 공간, JSON 백업 내보내기·가져오기
+import { ROLES, WALK_ALARM_EVERY, WALK_ALARM_CAP_MIN, esc, todayKey, addDays, fmtDayLong, toLocalISO, dayKey, hhmm } from '../model.js';
+import { pushConfigured, pushEnv, enablePush, disablePush, pushStatus, testPush, setWalkSkipOthers } from '../push.js';
 import { getSettings, setSetting, listAll, notifyChange, usageOf, poopsWithPhotoBefore, deletePhotosBefore, QUOTA_BYTES, WARN_RATIO } from '../db.js';
 import { exportBackup, importFile } from '../backup.js';
 import { status as sync, login, logout, flush, refreshUsage } from '../sync.js';
@@ -81,6 +81,22 @@ function feedSection(s) {
       ${on ? '<button type="button" class="btn-secondary" style="height:44px" data-act="push-test">테스트 알림 보내기</button>' : ''}`;
   }
   return `${body}<p class="set-note">${FEED_HOW}</p>`;
+}
+
+function walkSection(s) {
+  const every = Number(s.walkAlarmEvery) || 0;
+  const env = pushEnv();
+  const pushOn = pushConfigured() && sync.user && !!s.pushOn && env.permission === 'granted';
+  return `
+      <div class="label">알림 주기 <span class="muted" style="font-weight:400">(두 폰 같이 써요)</span></div>
+      <div class="chips">
+        ${WALK_ALARM_EVERY.map((m) => `<button type="button" class="chip ${every === m ? 'on' : ''}" data-act="walk-every" data-v="${m}" aria-pressed="${every === m}">${m ? `${m}분` : '끄기'}</button>`).join('')}
+      </div>
+      ${pushOn ? `
+      <div class="list-row"><span>상대방이 시작한 산책 알림 받지 않기</span>
+        <button type="button" class="switch ${s.walkPushSkipOthers ? 'on' : ''}" role="switch" aria-checked="${!!s.walkPushSkipOthers}" aria-label="상대방이 시작한 산책 알림 받지 않기" data-act="walk-skip"></button>
+      </div>` : '<p class="set-note">위 급여 알림에서 \'이 폰에서 알림 받기\'를 켜면 산책 알림도 이 폰에 와요.</p>'}
+      <p class="set-note">홈에서 산책 → '지금 산책 시작'을 누르면 ${every ? `${every}분마다 '산책 시작한 지 N분 지났어요' 알림이 와요` : '주기 알림 없이 시간만 재요'}. '산책 끝'을 깜빡해도 ${WALK_ALARM_CAP_MIN / 60}시간이 지나면 한 번 더 알리고 멈춰요.</p>`;
 }
 
 /** 서버에 잡힌 다음 알림을 한 줄로 채운다 */
@@ -164,6 +180,11 @@ export async function render(view, { query } = {}) {
           ${feedSection(s)}
         </section>
 
+        <section class="sec">
+          <h2 class="section-title">산책 알림</h2>
+          ${walkSection(s)}
+        </section>
+
         <section class="sec" id="photo-space">
           <h2 class="section-title">사진 저장 공간</h2>
           ${usageSection(s, localPhotos)}
@@ -211,6 +232,20 @@ export async function render(view, { query } = {}) {
       try {
         if (turnOn) { await enablePush(); toast('이 폰에서 급여 알림을 받아요'); }
         else { await disablePush(); toast('이 폰의 급여 알림을 껐어요'); }
+      } catch (err) { toast(err.message, 3200); }
+      return draw();
+    }
+    if (act === 'walk-every') {
+      await setSetting('walkAlarmEvery', Number(actEl.dataset.v));
+      notifyChange(); // 진행 중인 산책이 있으면 새 주기를 서버에 보낸다
+      return draw();
+    }
+    if (act === 'walk-skip') {
+      const on = !actEl.classList.contains('on');
+      actEl.disabled = true;
+      try {
+        await setWalkSkipOthers(on);
+        toast(on ? '상대방이 시작한 산책 알림은 이 폰에 안 와요' : '상대방이 시작한 산책 알림도 이 폰에 와요');
       } catch (err) { toast(err.message, 3200); }
       return draw();
     }

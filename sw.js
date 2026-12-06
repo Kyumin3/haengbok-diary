@@ -1,6 +1,6 @@
 // 오프라인 지원: 앱 파일은 미리 캐시하고, 글꼴·Firebase SDK(CDN)는 처음 받을 때 캐시한다.
 // 앱 파일을 고치면 VERSION을 올려야 폰에 새 버전이 깔린다.
-const VERSION = 'v20';
+const VERSION = 'v21';
 const APP_CACHE = `haengbok-app-${VERSION}`;
 const FONT_CACHE = 'haengbok-fonts';
 
@@ -58,8 +58,9 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req)));
 });
 
-/* ---------- 급여 알림 (Web Push) ----------
+/* ---------- 급여·산책 알림 (Web Push) ----------
  * 알림 서버(push-worker)가 보낸 내용: { title, body, label, tag, deviceId, deviceKey, api }
+ * tag 'walk'는 산책 타이머 알림: 다시 알림 버튼 없이, 누르면 앱 홈을 연다.
  * 안드로이드는 알림창에 '10분 뒤'·'30분 뒤' 버튼을 단다 (js/model.js SNOOZE_MIN과 같은 값).
  * 아이폰은 버튼을 지원하지 않아, 알림을 누르면 앱의 급여 알림 시트에서 고른다.
  */
@@ -68,12 +69,13 @@ const SNOOZE_MIN = [10, 30];
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() || '' }; }
-  const canAct = (self.Notification && Notification.maxActions) >= SNOOZE_MIN.length && d.api;
+  const walk = d.tag === 'walk';
+  const canAct = !walk && (self.Notification && Notification.maxActions) >= SNOOZE_MIN.length && d.api;
   e.waitUntil(self.registration.showNotification(d.title || '행복이 응가일기', {
     body: d.body || '',
     tag: d.tag || 'feed',
     renotify: true,
-    requireInteraction: true,
+    requireInteraction: !walk,
     icon: 'icons/icon-192.png',
     badge: 'icons/favicon.png',
     actions: canAct ? SNOOZE_MIN.map((m) => ({ action: `s${m}`, title: `${m}분 뒤` })) : [],
@@ -97,9 +99,14 @@ self.addEventListener('notificationclick', (e) => {
     return;
   }
 
-  // 알림 본문: 앱을 열고 급여 알림 시트를 띄운다
+  // 알림 본문: 앱을 열고 급여 알림 시트를 띄운다 (산책 알림은 홈만 연다)
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (d.tag === 'walk') {
+      if (wins[0]) { await wins[0].focus(); wins[0].postMessage({ type: 'walk-alarm' }); return; }
+      await self.clients.openWindow(new URL('./#/', self.registration.scope).href);
+      return;
+    }
     if (wins[0]) {
       await wins[0].focus();
       wins[0].postMessage({ type: 'feed-alarm', label: d.label });

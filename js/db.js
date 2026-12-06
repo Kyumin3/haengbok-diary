@@ -16,7 +16,7 @@ db.version(2).stores({
 
 export const STORES = ['poops', 'meals', 'walks'];
 /** 두 폰이 같이 쓰는 설정. 역할·마지막 백업 같은 건 폰마다 다르다. */
-export const SHARED_SETTINGS = ['dogName', 'photo', 'customSignals', 'dupesIgnored'];
+export const SHARED_SETTINGS = ['dogName', 'photo', 'customSignals', 'dupesIgnored', 'walkAlarmEvery'];
 const stamp = () => new Date().toISOString();
 const alive = (r) => !r.deleted;
 
@@ -34,6 +34,7 @@ export async function enqueue(kind, id, extra = {}) {
 const SETTING_DEFAULTS = {
   dogName: '행복이', role: null, photo: null, lastBackupAt: null,
   customSignals: [], dupesIgnored: [], lastMealGrams: 22, lastProbiotic: false, lastWalkMinutes: 30, lastWalkKind: '산책',
+  walkAlarmEvery: 10, walkPushSkipOthers: false,
   usage: null, // { photoBytes, photoCount, recordBytes, checkedAt }
 };
 export async function getSettings() {
@@ -89,6 +90,11 @@ async function latestBefore(store, at, maxMin) {
 }
 export const prevMeal = (at) => latestBefore('meals', at, 1440);
 export const prevWalk = (at) => latestBefore('walks', at, 720);
+/** 진행 중인 산책(산책 시작만 누르고 끝을 안 누른 기록). 여러 개면 가장 늦게 시작한 것 */
+export async function ongoingWalk() {
+  const rows = await db.walks.filter((r) => r.ongoing === true && !r.deleted).toArray();
+  return rows.sort((a, b) => (a.at < b.at ? 1 : -1))[0] || null;
+}
 
 export async function savePoop(p) {
   const rec = { ...p };

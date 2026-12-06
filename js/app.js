@@ -93,6 +93,7 @@ function checkFeedLink() {
 // 앱이 이미 열려 있을 때 알림을 누르면 서비스 워커가 메시지로 알려 준다
 navigator.serviceWorker?.addEventListener('message', (e) => {
   if (e.data?.type === 'feed-alarm') openFeedAlarm(e.data.label);
+  else if (e.data?.type === 'walk-alarm' && location.hash !== '#/' && location.hash !== '') location.hash = '#/';
 });
 
 db.open().then(migrateOldStools).then(route).then(() => { startSync(); startPush(); checkFeedLink(); }).catch((e) => {

@@ -17,6 +17,7 @@
 - 저장은 `js/db.js`(Dexie)만 거친다. 화면은 이 폰의 IndexedDB만 읽고 쓰며, 저장 함수가 `updatedAt`을 찍고 `outbox`에 넣는다. 삭제는 `softDelete`(tombstone)로 한다.
 - `js/sync.js`가 뒤에서 outbox를 올리고 `serverAt` 이후 바뀐 문서만 받는다. 충돌은 `updatedAt`이 늦은 쪽이 남는다. 기록은 필드 단위로 거르지 않고 통째로 오가므로, 기록에 새 필드를 넣어도 동기화 코드는 고칠 필요가 없다.
 - 급여 알림: `js/push.js`가 `data-changed` 때 오늘 식사로 `nextFeeding()`(`model.js`)을 계산해 Worker `/schedule`에 보낸다. Worker는 그 시각에 Durable Object alarm으로 푸시를 보낸다. 다시 알림(`SNOOZE_MIN`)을 바꾸면 `sw.js`의 같은 상수도 바꾼다. `push-worker/worker.js`를 고치면 `npx wrangler deploy`로 따로 배포한다.
+- 산책 알림: 산책 시작은 `ongoing: true`인 산책 기록을 바로 저장하고(두 폰이 같이 봄), 끝낼 때 `endAt`·`minutes`를 채운다. `js/push.js`의 `syncWalkPush()`가 Worker `/walk`에 시작·끝을 알리고, Worker는 급여 알림과 같은 Durable Object 알람 하나를 더 이른 쪽으로 맞춘다(`arm`). 알림 상한(`WALK_ALARM_CAP_MIN`)을 바꾸면 Worker의 `WALK_CAP_MAX_MIN`도 확인한다.
 - 두 폰이 공유할 설정은 `SHARED_SETTINGS`에 넣는다(`shared/settings` 문서). 역할·마지막 백업처럼 폰마다 다른 값은 넣지 않는다.
 
 ## 기능을 바꿀 때 체크리스트

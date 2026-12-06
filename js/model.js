@@ -34,6 +34,19 @@ export const FIRST_ACTIONS = ['보호자 응시', '배변물 응시', '즉시 �
 export const FIRST_ACTION_ETC = '기타';
 export const firstActionPick = (v) => (!v ? null : FIRST_ACTIONS.includes(v) ? v : FIRST_ACTION_ETC);
 export const WALK_KINDS = ['산책', '놀이'];
+/**
+ * 산책 타이머 알림. 산책 시작을 누르면 알림 서버가 '산책 시작한 지 N분 지났어요'를 주기마다 보낸다.
+ * 0 = 주기 알림 끄기. 끝을 깜빡해도 WALK_ALARM_CAP_MIN에 마지막 알림을 한 번 보내고 멈춘다.
+ * 상한을 바꾸면 push-worker/worker.js의 같은 상수도 바꾼다.
+ */
+export const WALK_ALARM_EVERY = [10, 15, 20, 30, 0];
+export const WALK_ALARM_CAP_MIN = 120;
+/** 시작·끝 시각으로 활동 시간(분). 끝이 시작보다 앞이면 null */
+export function walkMinutes(startAt, endAt) {
+  if (!startAt || !endAt) return null;
+  const m = Math.round((parseAt(endAt) - parseAt(startAt)) / 60000);
+  return m >= 1 ? m : null;
+}
 
 /** 모든 시각은 시간대 없는 현지 시각 문자열 'YYYY-MM-DDTHH:mm:ss'로 저장한다 (정렬·인덱스 가능). */
 const pad = (n) => String(n).padStart(2, '0');
