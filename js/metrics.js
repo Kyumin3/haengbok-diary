@@ -62,6 +62,9 @@ export function computeMetrics(poops, mealsById) {
     },
     present: group((p) => p.guardian && p.guardian !== '없음'),
     eyeOn: group((p) => p.eyeContact === true),
+    // 연결된 식사에 유산균을 넣었는지. 유산균 기능 전에 저장한 식사(값 없음)는 양쪽 모두에서 뺀다
+    probioticOn: group((p) => mealsById[p.mealId]?.probiotic === true),
+    probioticOff: group((p) => mealsById[p.mealId]?.probiotic === false),
     eyeOff: group((p) => p.eyeContact === false && p.guardian && p.guardian !== '없음'),
     byDistance: Object.fromEntries(DISTANCES.map((d) => [d, group((p) => distanceOf(p) === d)])),
     // 보호자 없음 기록은 거리를 묻지 않으므로 '거리 안 적은 건수'에서도 뺀다

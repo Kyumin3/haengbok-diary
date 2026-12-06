@@ -21,6 +21,7 @@ function categories(m) {
     ['사람 존재', [['보호자 없을 때', m.byGuardian['없음']], ['엄마만 있을 때', m.byGuardian['엄마']],
       ['아빠만 있을 때', m.byGuardian['아빠']], ['둘 다 있을 때', m.byGuardian['둘 다']]]],
     ['아이컨택', [['아이컨택했을 때', m.eyeOn], ['아이컨택 안 했을 때', m.eyeOff]]],
+    ['유산균', [['유산균 넣은 식사 뒤', m.probioticOn], ['유산균 안 넣은 식사 뒤', m.probioticOff]]],
     ['보호자 거리', DISTANCES.map((d) => [`보호자가 ${d}에 있을 때`, m.byDistance[d]])],
     ['직전 상태', PRE_STATES.map((v) => [`'${v}'일 때`, m.byPreState[v]])],
     ['배변 상태', STOOLS.map((v) => [`변이 '${v}'일 때`, m.byStool[v]])],
@@ -64,6 +65,7 @@ export async function render(view) {
     const bars = [
       ['보호자 없음', m.byGuardian['없음']], ['엄마 있음', m.byGuardian['엄마']], ['아빠 있음', m.byGuardian['아빠']],
       ['둘 다 있음', m.byGuardian['둘 다']], ['아이컨택 O', m.eyeOn], ['아이컨택 X', m.eyeOff],
+      ['유산균 O', m.probioticOn], ['유산균 X', m.probioticOff],
     ].filter(([, g]) => g.n > 0);
 
     const distBars = DISTANCES.map((d) => [d, m.byDistance[d]]).filter(([, g]) => g.n > 0);
