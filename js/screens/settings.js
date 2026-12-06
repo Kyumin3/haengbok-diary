@@ -1,6 +1,6 @@
 // S06 설정: 이름·사진, 내 역할, 동기화(로그인), 급여 알림, 산책 알림, 사진 저장 공간, JSON 백업 내보내기·가져오기
 import { ROLES, WALK_ALARM_EVERY, WALK_ALARM_CAP_MIN, esc, todayKey, addDays, fmtDayLong, toLocalISO, dayKey, hhmm } from '../model.js';
-import { pushConfigured, pushEnv, enablePush, disablePush, pushStatus, testPush, setWalkSkipOthers } from '../push.js';
+import { pushConfigured, pushEnv, pushStatus, testPush, setWalkSkipOthers, pushKinds, setPushKind } from '../push.js';
 import { getSettings, setSetting, listAll, notifyChange, usageOf, poopsWithPhotoBefore, deletePhotosBefore, QUOTA_BYTES, WARN_RATIO } from '../db.js';
 import { exportBackup, importFile } from '../backup.js';
 import { status as sync, login, logout, flush, refreshUsage } from '../sync.js';
@@ -63,20 +63,33 @@ function syncSection() {
 
 const FEED_HOW = '그날 처음 기록한 밥을 아침으로 보고, 아침은 알리지 않아요. 직전 밥을 기록한 시각에서 5시간 뒤에 2차·3차·4차 급여를 알려요. 알림이 오면 10분·30분 뒤 다시 알림을 고를 수 있어요.';
 
-function feedSection(s) {
+/** 이 폰에서 알림을 켤 수 없는 이유. 켤 수 있으면 null */
+function pushBlocked() {
   const env = pushEnv();
-  let body;
-  if (!pushConfigured()) body = '<p class="set-note">알림 서버가 아직 설정되지 않았어요. README의 \'급여 알림\' 순서대로 설정하면 켤 수 있어요.</p>';
-  else if (!sync.user) body = '<p class="set-note">위의 두 폰 동기화에 로그인하면 켤 수 있어요.</p>';
-  else if (env.ios && !env.standalone) body = '<p class="set-note">아이폰은 사파리에서 공유 → 홈 화면에 추가한 앱으로 열어야 알림을 켤 수 있어요 (iOS 16.4 이상).</p>';
-  else if (!env.supported) body = '<p class="set-note">이 브라우저는 알림을 지원하지 않아요.</p>';
-  else {
-    const on = !!s.pushOn && env.permission === 'granted';
-    body = `
-      <div class="list-row"><span>이 폰에서 알림 받기</span>
-        <button type="button" class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="이 폰에서 알림 받기" data-act="push-toggle"></button>
+  if (!pushConfigured()) return '알림 서버가 아직 설정되지 않았어요. README의 \'급여 알림\' 순서대로 설정하면 켤 수 있어요.';
+  if (!sync.user) return '위의 두 폰 동기화에 로그인하면 켤 수 있어요.';
+  if (env.ios && !env.standalone) return '아이폰은 사파리에서 공유 → 홈 화면에 추가한 앱으로 열어야 알림을 켤 수 있어요 (iOS 16.4 이상).';
+  if (!env.supported) return '이 브라우저는 알림을 지원하지 않아요.';
+  return null;
+}
+
+/** 급여·산책 알림 받기 스위치 (폰마다 따로) */
+function kindSwitch(kind, on) {
+  const label = kind === 'feed' ? '이 폰에서 급여 알림 받기' : '이 폰에서 산책 알림 받기';
+  return `
+      <div class="list-row"><span>${label}</span>
+        <button type="button" class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${label}" data-act="push-kind" data-kind="${kind}"></button>
       </div>
-      ${env.permission === 'denied' ? '<p class="set-note warn-text">알림이 차단돼 있어요. 폰 설정에서 이 앱의 알림을 허용해 주세요.</p>' : ''}
+      ${pushEnv().permission === 'denied' ? '<p class="set-note warn-text">알림이 차단돼 있어요. 폰 설정에서 이 앱의 알림을 허용해 주세요.</p>' : ''}`;
+}
+
+function feedSection(s) {
+  const blocked = pushBlocked();
+  let body;
+  if (blocked) body = `<p class="set-note">${blocked}</p>`;
+  else {
+    const on = pushKinds(s).feed;
+    body = `${kindSwitch('feed', on)}
       <p class="set-note" data-feed-next>${on ? '다음 알림 확인 중…' : ''}</p>
       ${on ? '<button type="button" class="btn-secondary" style="height:44px" data-act="push-test">테스트 알림 보내기</button>' : ''}`;
   }
@@ -85,17 +98,18 @@ function feedSection(s) {
 
 function walkSection(s) {
   const every = Number(s.walkAlarmEvery) || 0;
-  const env = pushEnv();
-  const pushOn = pushConfigured() && sync.user && !!s.pushOn && env.permission === 'granted';
+  const blocked = pushBlocked();
+  const on = !blocked && pushKinds(s).walk;
   return `
+      ${blocked ? `<p class="set-note">${blocked}</p>` : kindSwitch('walk', on)}
+      ${on ? `
+      <div class="list-row"><span>상대방이 시작한 산책 알림 받지 않기</span>
+        <button type="button" class="switch ${s.walkPushSkipOthers ? 'on' : ''}" role="switch" aria-checked="${!!s.walkPushSkipOthers}" aria-label="상대방이 시작한 산책 알림 받지 않기" data-act="walk-skip"></button>
+      </div>` : ''}
       <div class="label">알림 주기 <span class="muted" style="font-weight:400">(두 폰 같이 써요)</span></div>
       <div class="chips">
         ${WALK_ALARM_EVERY.map((m) => `<button type="button" class="chip ${every === m ? 'on' : ''}" data-act="walk-every" data-v="${m}" aria-pressed="${every === m}">${m ? `${m}분` : '끄기'}</button>`).join('')}
       </div>
-      ${pushOn ? `
-      <div class="list-row"><span>상대방이 시작한 산책 알림 받지 않기</span>
-        <button type="button" class="switch ${s.walkPushSkipOthers ? 'on' : ''}" role="switch" aria-checked="${!!s.walkPushSkipOthers}" aria-label="상대방이 시작한 산책 알림 받지 않기" data-act="walk-skip"></button>
-      </div>` : '<p class="set-note">위 급여 알림에서 \'이 폰에서 알림 받기\'를 켜면 산책 알림도 이 폰에 와요.</p>'}
       <p class="set-note">홈에서 산책 → '지금 산책 시작'을 누르면 ${every ? `${every}분마다 '산책 시작한 지 N분 지났어요' 알림이 와요` : '주기 알림 없이 시간만 재요'}. '산책 끝'을 깜빡해도 ${WALK_ALARM_CAP_MIN / 60}시간이 지나면 한 번 더 알리고 멈춰요.</p>`;
 }
 
@@ -142,8 +156,10 @@ export async function render(view, { query } = {}) {
   let cutDay = addDays(todayKey(), -180);
   let cutCount = 0;
 
+  let kinds = { sub: false, feed: false, walk: false }; // 화면에 그린 알림 상태 (스위치를 누를 때 await 없이 쓰려고)
   const draw = async () => {
     const s = await getSettings();
+    kinds = pushKinds(s);
     const [poops, meals, walks] = await Promise.all([listAll('poops'), listAll('meals'), listAll('walks')]);
     const localPhotos = poops.filter((p) => p.photoId).length;
     cutCount = (await poopsWithPhotoBefore(cutDay)).length;
@@ -225,13 +241,15 @@ export async function render(view, { query } = {}) {
     }
     const actEl = e.target.closest('[data-act]');
     const act = actEl?.dataset.act;
-    if (act === 'push-toggle') {
-      // 아이폰은 버튼을 누른 직후에만 권한을 물을 수 있어서, enablePush가 첫 동작으로 권한을 요청한다
+    if (act === 'push-kind') {
+      // 아이폰은 버튼을 누른 직후에만 권한을 물을 수 있어서, 구독이 없으면 setPushKind가 첫 동작으로 권한을 요청한다
+      const kind = actEl.dataset.kind;
       const turnOn = !actEl.classList.contains('on');
+      const name = kind === 'feed' ? '급여' : '산책';
       actEl.disabled = true;
       try {
-        if (turnOn) { await enablePush(); toast('이 폰에서 급여 알림을 받아요'); }
-        else { await disablePush(); toast('이 폰의 급여 알림을 껐어요'); }
+        await setPushKind(kind, turnOn, kinds);
+        toast(turnOn ? `이 폰에서 ${name} 알림을 받아요` : `이 폰의 ${name} 알림을 껐어요`);
       } catch (err) { toast(err.message, 3200); }
       return draw();
     }

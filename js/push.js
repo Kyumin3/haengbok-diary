@@ -62,21 +62,31 @@ async function registration() {
   return reg;
 }
 
-/** 이 폰에서 급여 알림 받기. 권한 요청은 버튼 누른 직후 첫 동작이어야 한다 (아이폰 조건). */
-export async function enablePush() {
+/**
+ * 이 폰의 알림 구독을 만든다. kinds: { feed, walk } 이 폰에서 받을 알림 종류.
+ * 권한 요청은 버튼 누른 직후 첫 동작이어야 한다 (아이폰 조건).
+ */
+export async function enablePush(kinds = { feed: true, walk: true }) {
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('알림이 허용되지 않았어요. 폰 설정에서 이 앱의 알림을 허용해 주세요');
   const reg = await registration();
   const sub = (await reg.pushManager.getSubscription())
     || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC_KEY) });
-  await api('/subscribe', { subscription: sub.toJSON(), label: await getSetting('role'), skipOthersWalk: !!(await getSetting('walkPushSkipOthers')) });
+  await api('/subscribe', {
+    subscription: sub.toJSON(), label: await getSetting('role'),
+    feed: !!kinds.feed, walk: !!kinds.walk, skipOthersWalk: !!(await getSetting('walkPushSkipOthers')),
+  });
   await setSetting('pushOn', true);
+  await setSetting('pushFeed', !!kinds.feed);
+  await setSetting('pushWalk', !!kinds.walk);
   await syncFeedSchedule(true);
   await syncWalkPush(true);
 }
 
 export async function disablePush() {
   await setSetting('pushOn', false);
+  await setSetting('pushFeed', false);
+  await setSetting('pushWalk', false);
   try { await api('/unsubscribe'); } finally {
     const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
     await sub?.unsubscribe().catch(() => {});
@@ -84,6 +94,29 @@ export async function disablePush() {
 }
 
 export const isPushOn = () => getSetting('pushOn');
+
+/**
+ * 이 폰이 받는 알림 종류. 구독(pushOn)이 있어야 켜진 것으로 본다.
+ * 종류를 나누기 전에 알림을 켠 폰은 pushFeed·pushWalk 값이 없으므로 둘 다 받는 것으로 본다 (서버도 같음).
+ */
+export function pushKinds(s) {
+  const sub = !!s.pushOn && pushEnv().permission === 'granted';
+  return { sub, feed: sub && s.pushFeed !== false, walk: sub && s.pushWalk !== false };
+}
+
+/**
+ * 급여·산책 알림을 따로 켜고 끈다. cur는 화면에 그려진 지금 상태(pushKinds 결과).
+ * 구독이 없으면 권한 요청부터 해야 하므로(아이폰), 이 함수 첫 동작 전에 다른 await를 두지 않는다.
+ */
+export async function setPushKind(kind, on, cur) {
+  const next = { feed: cur.feed, walk: cur.walk, [kind]: on };
+  if (on && !cur.sub) return enablePush(next);
+  if (!next.feed && !next.walk) return disablePush();
+  await api('/prefs', { [kind]: on });
+  await setSetting(kind === 'feed' ? 'pushFeed' : 'pushWalk', on);
+  if (on && kind === 'feed') await syncFeedSchedule(true);
+  if (on && kind === 'walk') await syncWalkPush(true);
+}
 
 /** { sched: { dueAt(ms), label } | null, subscribed, devices } */
 export const pushStatus = () => api('/status');

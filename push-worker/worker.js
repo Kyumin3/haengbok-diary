@@ -143,20 +143,24 @@ async function sendPush(subscription, data, env) {
  * storage: subs { [deviceId]: { subscription, deviceKey, label, at } }, api(이 Worker 주소),
  *          rev(마지막으로 반영한 식사 변경 시각), sched { dueAt, msg }, lastMsg,
  *          walk { id, startAt, every, cap, startedBy, dogName, sentMin, nextAt }, walkEnded [id...]
- *          subs[deviceId].skipOthersWalk: 다른 폰이 시작한 산책 알림을 받지 않음
+ *          subs[deviceId]: feed·walk(false면 그 알림을 안 받음, 값 없으면 받음), skipOthersWalk(다른 폰이 시작한 산책 알림을 안 받음)
  */
 export class Household extends DurableObject {
   async subs() { return (await this.ctx.storage.get('subs')) || {}; }
 
-  async subscribe(deviceId, subscription, label, api, skipOthersWalk) {
+  async subscribe(deviceId, subscription, label, api, prefs = {}) {
     if (!deviceId || !subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
       throw new HttpError(400, '구독 정보가 없어요');
     }
     const subs = await this.subs();
     for (const [id, s] of Object.entries(subs)) if (id !== deviceId && s.subscription.endpoint === subscription.endpoint) delete subs[id];
     const deviceKey = subs[deviceId]?.deviceKey || b64u.enc(crypto.getRandomValues(new Uint8Array(24)));
-    const skip = typeof skipOthersWalk === 'boolean' ? skipOthersWalk : !!subs[deviceId]?.skipOthersWalk;
-    subs[deviceId] = { subscription, deviceKey, label: label || null, at: Date.now(), skipOthersWalk: skip };
+    const old = subs[deviceId] || {};
+    const pick = (k, def) => (typeof prefs[k] === 'boolean' ? prefs[k] : old[k] ?? def);
+    subs[deviceId] = {
+      subscription, deviceKey, label: label || null, at: Date.now(),
+      feed: pick('feed', true), walk: pick('walk', true), skipOthersWalk: pick('skipOthersWalk', false),
+    };
     await this.ctx.storage.put({ subs, api });
     return { ok: true };
   }
@@ -168,10 +172,10 @@ export class Household extends DurableObject {
     return { ok: true };
   }
 
-  async prefs(deviceId, { skipOthersWalk }) {
+  async prefs(deviceId, b) {
     const subs = await this.subs();
-    if (!subs[deviceId]) throw new HttpError(400, '이 폰은 아직 알림이 켜져 있지 않아요');
-    subs[deviceId].skipOthersWalk = !!skipOthersWalk;
+    if (!subs[deviceId]) throw new HttpError(400, '이 폰은 아직 알림이 켜져 있지 않아요. 알림 스위치를 껐다 켜 주세요');
+    for (const k of ['feed', 'walk', 'skipOthersWalk']) if (typeof b[k] === 'boolean') subs[deviceId][k] = b[k];
     await this.ctx.storage.put('subs', subs);
     return { ok: true };
   }
@@ -247,7 +251,11 @@ export class Household extends DurableObject {
   async status(deviceId) {
     const subs = await this.subs();
     const sched = await this.ctx.storage.get('sched');
-    return { sched: sched ? { dueAt: sched.dueAt, label: sched.msg?.label } : null, subscribed: !!subs[deviceId], devices: Object.keys(subs).length };
+    const all = Object.values(subs);
+    return {
+      sched: sched ? { dueAt: sched.dueAt, label: sched.msg?.label } : null, subscribed: !!subs[deviceId],
+      devices: all.filter((s) => s.feed !== false).length, walkDevices: all.filter((s) => s.walk !== false).length,
+    };
   }
 
   async pushTo(deviceId, s, msg) {
@@ -283,7 +291,7 @@ export class Household extends DurableObject {
     if (sched && sched.dueAt <= soon) {
       await this.ctx.storage.delete('sched');
       await this.ctx.storage.put('lastMsg', sched.msg);
-      await this.pushAll(sched.msg);
+      await this.pushAll(sched.msg, (id, s) => s.feed === false);
     }
     const walk = await this.ctx.storage.get('walk');
     if (walk?.nextAt && walk.nextAt <= soon) {
@@ -300,7 +308,7 @@ export class Household extends DurableObject {
       const n = last ? null : nextWalkMin(walk, m);
       if (n === null) await this.ctx.storage.delete('walk');
       else await this.ctx.storage.put('walk', { ...walk, sentMin: m, nextAt: walk.startAt + n * 60000 });
-      await this.pushAll(msg, (id, s) => s.skipOthersWalk && walk.startedBy && id !== walk.startedBy);
+      await this.pushAll(msg, (id, s) => s.walk === false || (s.skipOthersWalk && walk.startedBy && id !== walk.startedBy));
     }
     await this.arm();
   }
@@ -340,7 +348,7 @@ export default {
 
       await verifyFirebase(req, env);
       switch (url.pathname) {
-        case '/subscribe': return reply(await home.subscribe(b.deviceId, b.subscription, b.label, url.origin, b.skipOthersWalk));
+        case '/subscribe': return reply(await home.subscribe(b.deviceId, b.subscription, b.label, url.origin, b));
         case '/prefs': return reply(await home.prefs(b.deviceId, b));
         case '/walk': return reply(await home.walk(b));
         case '/unsubscribe': return reply(await home.unsubscribe(b.deviceId));
