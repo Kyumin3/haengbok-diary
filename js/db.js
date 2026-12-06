@@ -33,7 +33,7 @@ export async function enqueue(kind, id, extra = {}) {
 /* ---------- 설정 ---------- */
 const SETTING_DEFAULTS = {
   dogName: '행복이', role: null, photo: null, lastBackupAt: null,
-  customSignals: [], dupesIgnored: [], lastMealGrams: 22, lastWalkMinutes: 30, lastWalkKind: '산책',
+  customSignals: [], dupesIgnored: [], lastMealGrams: 22, lastProbiotic: false, lastWalkMinutes: 30, lastWalkKind: '산책',
   usage: null, // { photoBytes, photoCount, recordBytes, checkedAt }
 };
 export async function getSettings() {

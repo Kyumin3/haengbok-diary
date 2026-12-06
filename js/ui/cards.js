@@ -29,7 +29,7 @@ export function poopCard(p, mealsById) {
 
 export function mealCard(m) {
   return `<button type="button" class="tl-card minor" data-id="${m.id}" data-store="meals">
-    <div class="time">${hhmm(m.at)}</div><div class="title">식사${m.grams ? ` ${m.grams}g` : ''}</div>
+    <div class="time">${hhmm(m.at)}</div><div class="title">식사${m.grams ? ` ${m.grams}g` : ''}${m.probiotic ? ' · 유산균' : ''}</div>
   </button>`;
 }
 

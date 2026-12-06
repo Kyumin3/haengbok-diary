@@ -1,7 +1,7 @@
 // S07 식사·산책 기록 바텀시트. 마지막 입력값을 기본으로 채운다.
 import { nowISO, WALK_KINDS } from '../model.js';
 import { put, softDelete, getSettings, setSetting } from '../db.js';
-import { chips, stepper, bindControls } from '../ui/controls.js';
+import { chips, stepper, sw, bindControls } from '../ui/controls.js';
 import { openSheet, toast, confirmSheet } from '../ui/feedback.js';
 
 /** kind: 'meal' | 'walk', rec: 수정할 기존 기록(없으면 새 기록) */
@@ -14,7 +14,7 @@ export function openMealWalk(kind, rec = null) {
     const state = rec
       ? { ...rec }
       : isMeal
-        ? { at: nowISO().slice(0, 16), grams: s.lastMealGrams }
+        ? { at: nowISO().slice(0, 16), grams: s.lastMealGrams, probiotic: !!s.lastProbiotic }
         : { at: nowISO().slice(0, 16), minutes: s.lastWalkMinutes, kind: s.lastWalkKind };
     state.at = state.at.slice(0, 16);
 
@@ -33,6 +33,7 @@ export function openMealWalk(kind, rec = null) {
         <div class="q">
           <div class="q-title">식사량</div>
           <div class="list-row"><span>사료</span>${stepper('grams', state.grams, 'g')}</div>
+          <div class="list-row"><span>유산균 넣었어요</span>${sw('probiotic', state.probiotic)}</div>
         </div>` : `
         <div class="q">
           <div class="q-title">종류</div>
@@ -58,6 +59,7 @@ export function openMealWalk(kind, rec = null) {
         const out = { ...state, at: state.at.length === 16 ? `${state.at}:00` : state.at };
         await put(store, out);
         if (isMeal && out.grams) await setSetting('lastMealGrams', out.grams);
+        if (isMeal) await setSetting('lastProbiotic', !!out.probiotic);
         if (!isMeal) {
           if (out.minutes) await setSetting('lastWalkMinutes', out.minutes);
           if (out.kind) await setSetting('lastWalkKind', out.kind);
