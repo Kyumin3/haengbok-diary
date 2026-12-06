@@ -1,8 +1,8 @@
-// S06 설정: 이름·사진, 내 역할, 동기화(로그인), 급여 알림, 산책 알림, 사진 저장 공간, JSON 백업 내보내기·가져오기
+// S06 설정: 이름·사진, 내 역할, 동기화(로그인), 급여 알림, 산책 알림, 사진 저장 공간, JSON 백업·엑셀 내보내기
 import { ROLES, WALK_ALARM_EVERY, WALK_ALARM_CAP_MIN, esc, todayKey, addDays, fmtDayLong, toLocalISO, dayKey, hhmm } from '../model.js';
 import { pushConfigured, pushEnv, pushStatus, testPush, setWalkSkipOthers, pushKinds, setPushKind } from '../push.js';
 import { getSettings, setSetting, listAll, notifyChange, usageOf, poopsWithPhotoBefore, deletePhotosBefore, QUOTA_BYTES, WARN_RATIO } from '../db.js';
-import { exportBackup, importFile } from '../backup.js';
+import { exportBackup, exportExcel, importFile } from '../backup.js';
 import { status as sync, login, logout, flush, refreshUsage } from '../sync.js';
 import { fmtBytes } from '../photo.js';
 import { chips } from '../ui/controls.js';
@@ -215,12 +215,15 @@ export async function render(view, { query } = {}) {
         </section>
 
         <section class="sec">
-          <h2 class="section-title">백업·병합 (JSON)</h2>
+          <h2 class="section-title">백업·내보내기</h2>
           <div class="list-row"><span>저장된 기록</span><span class="muted num" style="font-size:13px">응가 ${poops.length} · 식사 ${meals.length} · 산책 ${walks.length}</span></div>
           <div class="list-row"><span>마지막 백업</span><span class="muted num" style="font-size:13px">${fmtWhen(s.lastBackupAt)}</span></div>
-          <button type="button" class="btn-primary" data-act="export">백업 파일 내보내기</button>
-          <label class="btn-secondary file-btn">백업 파일 가져오기·합치기<input type="file" accept="application/json,.json" data-import></label>
-          <p class="set-note">${sync.user ? '동기화 중이라 따로 주고받을 필요는 없어요. 만일을 위해 가끔 내보내 두세요.' : '엄마·아빠 폰의 기록을 합치려면 한쪽에서 내보낸 파일을 다른 쪽에서 가져오세요. 같은 기록은 더 나중에 고친 쪽이 남고, 지운 기록도 함께 반영돼요.'} 백업 파일에는 사진 원본은 들어가지 않고 썸네일만 들어가요.</p>
+          <button type="button" class="btn-primary" data-act="export">백업 파일 내보내기 (JSON)</button>
+          <button type="button" class="btn-secondary" data-act="export-excel">엑셀로 내보내기</button>
+          ${'' /* 두 폰이 동기화되므로 가져오기 버튼은 숨겨 둔다. 다시 쓰려면 아래 줄을 살린다 (처리 코드는 그대로 있음)
+          <label class="btn-secondary file-btn">백업 파일 가져오기·합치기<input type="file" accept="application/json,.json" data-import></label> */}
+          <p class="set-note">두 폰은 동기화로 기록이 맞춰져서 따로 주고받을 필요는 없어요. 만일을 위해 가끔 백업 파일을 내보내 두세요. 백업 파일에는 사진 원본은 들어가지 않고 썸네일만 들어가요.</p>
+          <p class="set-note">엑셀 파일은 응가·식사·산책 기록을 시트 3개로 나눠 담아요. 보기·정리용이라 앱으로 다시 가져올 수는 없어요.</p>
         </section>
 
         <p class="vet-note">행복이 응가일기 · 기록은 행동 패턴 파악용이에요. 구토·설사·체중 감소 같은 증상이 있으면 수의사 진료가 우선이에요.</p>
@@ -276,6 +279,11 @@ export async function render(view, { query } = {}) {
         const r = await exportBackup();
         if (!r.cancelled) toast(`${r.name} 내보냈어요`);
       } catch (err) { toast(`내보내기 실패: ${err.message}`); }
+    } else if (act === 'export-excel') {
+      try {
+        const r = await exportExcel();
+        if (!r.cancelled) toast(`${r.name} 내보냈어요`);
+      } catch (err) { toast(`엑셀 내보내기 실패: ${err.message}`); }
     } else if (act === 'photo-reset') {
       await setSetting('photo', null); notifyChange();
     } else if (act === 'sync-now') {

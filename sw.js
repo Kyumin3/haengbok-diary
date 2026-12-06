@@ -1,13 +1,13 @@
 // 오프라인 지원: 앱 파일은 미리 캐시하고, 글꼴·Firebase SDK(CDN)는 처음 받을 때 캐시한다.
 // 앱 파일을 고치면 VERSION을 올려야 폰에 새 버전이 깔린다.
-const VERSION = 'v22';
+const VERSION = 'v23';
 const APP_CACHE = `haengbok-app-${VERSION}`;
 const FONT_CACHE = 'haengbok-fonts';
 
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest',
   'css/tokens.css', 'css/app.css',
-  'js/app.js', 'js/db.js', 'js/model.js', 'js/metrics.js', 'js/backup.js',
+  'js/app.js', 'js/db.js', 'js/model.js', 'js/metrics.js', 'js/backup.js', 'js/xlsx.js',
   'js/sync.js', 'js/photo.js', 'js/firebase-config.js', 'js/dupes.js', 'js/push.js', 'js/push-config.js',
   'js/ui/controls.js', 'js/ui/feedback.js', 'js/ui/icons.js', 'js/ui/cards.js',
   'js/screens/home.js', 'js/screens/quickSheet.js', 'js/screens/dupeSheet.js', 'js/screens/mealWalkSheet.js', 'js/screens/feedAlarmSheet.js', 'js/screens/detail.js',
